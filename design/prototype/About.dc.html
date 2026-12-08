@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>About and open-source notices</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@500;700&family=Space+Mono:wght@400;700&display=swap">
+<style>
+@font-face{font-family:TenPixel;src:url("/_blob/9f95e4296cb63f729122eac086fb8e26") format("truetype");font-weight:700;font-style:normal;font-display:swap}
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 54px 20px 34px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; background: {{t.base}}; color: {{t.ink}}; font-family: 'League Spartan', system-ui, sans-serif">
+
+<div style="flex: none; height: 44px; display: flex; align-items: center; gap: 8px">
+<a href="{{nav.settings}}" aria-label="Back to settings" style="flex: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: flex-start; color: {{t.ink}}; text-decoration: none">
+<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M10 5l-7 7 7 7"></path></svg>
+</a>
+<h1 style="flex: 1 1 0; min-width: 0; margin: 0; padding-top: 3px; font-size: 22px; line-height: 24px; font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">About</h1>
+<div style="flex: none; width: 44px; height: 44px"></div>
+</div>
+
+<div style="flex: none; display: flex; flex-direction: column; gap: 2px">
+<div style="height: 58px; font-family: TenPixel, 'League Spartan', system-ui, sans-serif; font-size: 57.14px; line-height: 1; font-weight: 700; white-space: nowrap">Le'Fuego</div>
+<div style="height: 16px; font-family: 'Space Mono', ui-monospace, monospace; font-size: 11px; line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase; color: {{t.muted}}">Version [VERSION]</div>
+<p style="margin: 8px 0 0; font-size: 17px; line-height: 21px; font-weight: 500; color: {{t.muted}}">An independent app. Not made or endorsed by any heater manufacturer.</p>
+</div>
+
+<div style="flex: none; height: 16px; margin-top: 8px; font-family: 'Space Mono', ui-monospace, monospace; font-size: 11px; line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase; color: {{t.muted}}">Open-source notices</div>
+
+<div style="flex: none; border-radius: 18px; background: {{t.surface}}; overflow: hidden">
+<div style="padding: 12px 16px">
+<div style="padding-top: 2px; font-size: 17px; line-height: 22px; font-weight: 700">10 Pixel</div>
+<div style="font-size: 15px; line-height: 20px; font-weight: 500; color: {{t.muted}}">The Le'Fuego name is set in 10 Pixel Bold, and the large digits are drawn from its patterns. Designed by MagicType. © 2023 The 10 Pixel Project Authors. SIL Open Font License 1.1.</div>
+</div>
+<div style="padding: 12px 16px; border-top: 1px solid {{t.hair}}">
+<div style="padding-top: 2px; font-size: 17px; line-height: 22px; font-weight: 700">League Spartan</div>
+<div style="font-size: 15px; line-height: 20px; font-weight: 500; color: {{t.muted}}">Text font. SIL Open Font License 1.1.</div>
+</div>
+<div style="padding: 12px 16px; border-top: 1px solid {{t.hair}}">
+<div style="padding-top: 2px; font-size: 17px; line-height: 22px; font-weight: 700">Space Mono</div>
+<div style="font-size: 15px; line-height: 20px; font-weight: 500; color: {{t.muted}}">Label font. SIL Open Font License 1.1.</div>
+</div>
+<div style="padding: 12px 16px; border-top: 1px solid {{t.hair}}">
+<div style="padding-top: 2px; font-size: 17px; line-height: 22px; font-weight: 700">Lucide</div>
+<div style="font-size: 15px; line-height: 20px; font-weight: 500; color: {{t.muted}}">Flame icon. ISC License.</div>
+</div>
+<div style="padding: 12px 16px; border-top: 1px solid {{t.hair}}">
+<div style="padding-top: 2px; font-size: 17px; line-height: 22px; font-weight: 700">Heater protocols</div>
+<div style="font-size: 15px; line-height: 20px; font-weight: 500; color: {{t.muted}}">Heater protocol code will be credited here when it is ported from MIT-licensed projects.</div>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","default":"light","options":["light","dark"],"section":"Appearance"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const dark = ((this.props || {}).theme ?? 'light') === 'dark';
+const t = dark
+? { ink: '#EEF2F4', muted: '#A7B4BC', base: '#10171C', surface: 'rgba(255, 255, 255, 0.07)', hair: 'rgba(238, 242, 244, 0.16)' }
+: { ink: '#14202A', muted: '#4E5C66', base: '#F4F7F8', surface: 'rgba(255, 255, 255, 0.55)', hair: 'rgba(20, 32, 42, 0.14)' };
+const page = (name) => name + (dark ? 'Dark' : '') + '.dc.html';
+return {
+t: t,
+nav: { settings: page('Settings') }
+};
+}
+}
+</script>
+</body>
+</html>

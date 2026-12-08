@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Heater screen</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@500;700&family=Space+Mono:wght@400;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 54px 20px 34px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; background: {{c.bg}}; color: {{t.ink}}; font-family: 'League Spartan', system-ui, sans-serif; transition: background-color 0.4s ease">
+
+<div style="order: 1; flex: none; height: 44px; display: flex; align-items: center; gap: 8px">
+<a href="{{lead.href}}" aria-label="{{lead.label}}" style="flex: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: flex-start; color: {{t.ink}}; text-decoration: none">
+<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="{{lead.d}}"></path></svg>
+</a>
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center">
+<div style="max-width: 100%; padding-top: 3px; font-size: 22px; line-height: 24px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{heaterName}}</div>
+<div style="display: flex; align-items: center; gap: 6px; font-family: 'Space Mono', ui-monospace, monospace; font-size: 11px; line-height: 14px; letter-spacing: 0.04em; text-transform: uppercase; color: {{t.muted}}">
+<div style="width: 8px; height: 8px; border-radius: 50%; background: {{conn.dot}}"></div>
+<span>{{conn.label}}</span>
+</div>
+</div>
+<a href="{{nav.settings}}" aria-label="Settings" style="flex: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: flex-end; color: {{t.ink}}; text-decoration: none">
+<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M10.19 5.24L10.68 2.59L13.32 2.59L13.81 5.24L15.50 5.94L17.72 4.41L19.59 6.28L18.06 8.50L18.76 10.19L21.41 10.68L21.41 13.32L18.76 13.81L18.06 15.50L19.59 17.72L17.72 19.59L15.50 18.06L13.81 18.76L13.32 21.41L10.68 21.41L10.19 18.76L8.50 18.06L6.28 19.59L4.41 17.72L5.94 15.50L5.24 13.81L2.59 13.32L2.59 10.68L5.24 10.19L5.94 8.50L4.41 6.28L6.28 4.41L8.50 5.94z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+</a>
+</div>
+
+<button type="button" onClick="{{ nextError }}" disabled="{{ statusOff }}" style="order: 2; flex: none; height: 109px; display: flex; align-items: center; padding: 0; border: 0; background: none; color: {{t.ink}}; font-family: inherit; text-align: left; cursor: {{statusCursor}}">
+<span style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="display: block; height: 44px; font-size: 38px; line-height: 44px; font-weight: 700; color: {{c.accent}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{headline}}</span>
+<span style="display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; height: 63px; font-size: 17px; line-height: 21px; font-weight: 500; color: {{t.muted}}; overflow: hidden"><span style="font-weight: 700; color: {{t.ink}}">{{detailLead}}</span>{{detail}}</span>
+</span>
+</button>
+
+<div style="order: 9; position: relative; flex: none; height: 64px; box-sizing: border-box; border: 2px solid {{sl.line}}; border-radius: 18px; background: {{t.surface}}; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; transition: border-color 0.3s ease">
+<div aria-hidden="true" style="position: absolute; left: 0; top: 0; width: 346px; height: 60px; background: {{t.heatTint}}; opacity: {{sl.heatTintO}}; transition: {{sl.fade}}; pointer-events: none"></div>
+<div aria-hidden="true" style="position: absolute; left: 0; top: 0; width: 346px; height: 60px; background: {{t.coolTint}}; opacity: {{sl.fanTintO}}; transition: {{sl.fade}}; pointer-events: none"></div>
+<div aria-hidden="true" style="position: absolute; right: 68px; top: 0; height: 60px; display: flex; align-items: center; gap: 6px; opacity: {{sl.idleO}}; transition: {{sl.fade}}; font-size: 20px; line-height: 24px; font-weight: 700; color: {{t.ink}}; white-space: nowrap; pointer-events: none">
+<svg width="18" height="18" viewBox="0 0 20 20" style="flex: none; fill: none; stroke: {{t.muted}}; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M9.5 5l-5 5 5 5M15.5 5l-5 5 5 5"></path></svg>
+<span style="padding-top: 3px">Fan</span>
+</div>
+<div aria-hidden="true" style="position: absolute; left: 68px; top: 0; height: 60px; display: flex; align-items: center; gap: 6px; opacity: {{sl.idleO}}; transition: {{sl.fade}}; font-size: 20px; line-height: 24px; font-weight: 700; color: {{t.ink}}; white-space: nowrap; pointer-events: none">
+<span style="padding-top: 3px">{{sl.goLabel}}</span>
+<svg width="18" height="18" viewBox="0 0 20 20" style="flex: none; fill: none; stroke: {{t.muted}}; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M4.5 5l5 5-5 5M10.5 5l5 5-5 5"></path></svg>
+</div>
+<div aria-hidden="true" style="position: absolute; left: 0; top: 0; width: 286px; height: 60px; display: flex; align-items: center; justify-content: center; gap: 6px; opacity: {{sl.stopHeatO}}; transition: {{sl.fade}}; font-size: 20px; line-height: 24px; font-weight: 700; color: {{t.ink}}; white-space: nowrap; pointer-events: none">
+<svg width="18" height="18" viewBox="0 0 20 20" style="flex: none; fill: none; stroke: {{t.muted}}; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M9.5 5l-5 5 5 5M15.5 5l-5 5 5 5"></path></svg>
+<span style="padding-top: 3px">Stop heating</span>
+</div>
+<div aria-hidden="true" style="position: absolute; left: 60px; top: 0; width: 286px; height: 60px; display: flex; align-items: center; justify-content: center; gap: 6px; opacity: {{sl.stopFanO}}; transition: {{sl.fade}}; font-size: 20px; line-height: 24px; font-weight: 700; color: {{t.ink}}; white-space: nowrap; pointer-events: none">
+<span style="padding-top: 3px">Stop fan</span>
+<svg width="18" height="18" viewBox="0 0 20 20" style="flex: none; fill: none; stroke: {{t.muted}}; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M4.5 5l5 5-5 5M10.5 5l5 5-5 5"></path></svg>
+</div>
+<button type="button" aria-label="{{sl.heat.aria}}" aria-hidden="{{ sl.heat.gone }}" disabled="{{ sl.heat.off }}" onPointerDown="{{ sl.heat.down }}" onPointerMove="{{ sl.heat.move }}" onPointerUp="{{ sl.heat.up }}" onPointerCancel="{{ sl.heat.cancel }}" onKeyDown="{{ sl.heat.key }}" style="position: absolute; left: 0; top: 4px; width: 56px; height: 52px; padding: 0; border: 0; border-radius: 14px; background: {{sl.heat.bg}}; color: {{sl.ink}}; opacity: {{sl.heat.o}}; pointer-events: {{sl.heat.pe}}; display: flex; align-items: center; justify-content: center; cursor: {{sl.heat.cursor}}; touch-action: none; transform: translateX({{sl.heat.x}}); transition: {{sl.slide}}">
+<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path></svg>
+</button>
+<button type="button" aria-label="{{sl.fan.aria}}" aria-hidden="{{ sl.fan.gone }}" disabled="{{ sl.fan.off }}" onPointerDown="{{ sl.fan.down }}" onPointerMove="{{ sl.fan.move }}" onPointerUp="{{ sl.fan.up }}" onPointerCancel="{{ sl.fan.cancel }}" onKeyDown="{{ sl.fan.key }}" style="position: absolute; left: 0; top: 4px; width: 56px; height: 52px; padding: 0; border: 0; border-radius: 14px; background: {{sl.fan.bg}}; color: {{sl.ink}}; opacity: {{sl.fan.o}}; pointer-events: {{sl.fan.pe}}; display: flex; align-items: center; justify-content: center; cursor: {{sl.fan.cursor}}; touch-action: none; transform: translateX({{sl.fan.x}}); transition: {{sl.slide}}">
+<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none"><path d="M12 12C12 8 13 5 16.5 4C17.5 7.5 15 10.5 12 12zM12 12C16 12 19 13 20 16.5C16.5 17.5 13.5 15 12 12zM12 12C12 16 11 19 7.5 20C6.5 16.5 9 13.5 12 12zM12 12C8 12 5 11 4 7.5C7.5 6.5 10.5 9 12 12z"></path></svg>
+</button>
+</div>
+
+<div style="order: 5; position: relative; flex: none; height: 451px; box-sizing: border-box; padding: 0 40px 1px 10px; display: flex; align-items: center; justify-content: space-between">
+<div style="position: relative; flex: none; width: 192px; display: flex; flex-direction: column; gap: 8px">
+<div style="margin-left: {{iconRow.left}}; width: {{iconRow.w}}; height: 22px; display: flex; align-items: center; justify-content: center; gap: 6px; font-family: 'Space Mono', ui-monospace, monospace; font-size: 11px; line-height: 22px; letter-spacing: 0.08em; text-transform: uppercase; color: {{t.muted}}">
+<svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" style="flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M2.5 8.5L9 3l6.5 5.5M4.5 7.5V15h9V7.5"></path></svg>
+<span>Cabin</span>
+</div>
+<div role="img" aria-label="{{cabinText}}" style="position: relative; width: 192px; height: 96px; color: {{t.ink}}">
+<sc-for list="{{ heroDots }}" as="d" hint-placeholder-count="70">
+<div style="position: absolute; left: {{d.x}}; top: {{d.y}}; width: 7px; height: 7px; border-radius: 50%; background: currentColor"></div>
+</sc-for>
+</div>
+<div style="margin-left: {{iconRow.left}}; width: {{iconRow.w}}; height: 22px; display: flex; justify-content: space-between">
+<div style="flex: none; width: 22px; height: 22px">
+<svg width="22" height="22" viewBox="0 0 20 20" role="img" aria-label="{{icon.plateau.label}}" style="display: block; fill: none; stroke: {{icon.plateau.c}}; transition: stroke 0.3s ease; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M2 16l5.5-10 3.5 6 2-3 5 7z"></path></svg>
+</div>
+<div style="flex: none; width: 22px; height: 22px">
+<svg width="22" height="22" viewBox="0 0 20 20" role="img" aria-label="{{icon.timer.label}}" style="display: block; fill: none; stroke: {{icon.timer.c}}; transition: stroke 0.3s ease; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><circle cx="10" cy="10" r="7.5"></circle><path d="M10 6v4.5l3 2"></path></svg>
+</div>
+<div style="flex: none; width: 22px; height: 22px">
+<svg width="22" height="22" viewBox="0 0 20 20" role="img" aria-label="{{icon.frost.label}}" style="display: block; fill: none; stroke: {{icon.frost.c}}; transition: stroke 0.3s ease; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M10 2.5v15M3.5 6.25l13 7.5M16.5 6.25l-13 7.5"></path></svg>
+</div>
+<div style="flex: none; width: 22px; height: 22px">
+<svg width="22" height="22" viewBox="0 0 20 20" role="img" aria-label="{{icon.battery.label}}" style="display: block; fill: none; stroke: {{icon.battery.c}}; transition: stroke 0.3s ease; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><rect x="2" y="6" width="14" height="8" rx="2"></rect><path d="M18.5 9v2M5.5 9v2"></path></svg>
+</div>
+</div>
+</div>
+<div style="flex: none; width: 88px; margin-top: 8px; display: flex; flex-direction: column; align-items: center; gap: 8px">
+<button type="button" aria-label="Raise" onClick="{{ raise }}" disabled="{{ stepOff }}" style="position: relative; flex: none; width: 72px; height: 72px; padding: 0; border: 0; background: none; color: {{stepInk}}; cursor: {{stepCursor}}; transition: color 0.3s ease">
+<svg width="40" height="24" viewBox="0 0 40 24" aria-hidden="true" style="position: absolute; left: 16px; top: 28px; fill: currentColor"><circle cx="19.5" cy="3.5" r="3.5"></circle><circle cx="11.5" cy="11.5" r="3.5"></circle><circle cx="19.5" cy="11.5" r="3.5"></circle><circle cx="27.5" cy="11.5" r="3.5"></circle><circle cx="3.5" cy="19.5" r="3.5"></circle><circle cx="11.5" cy="19.5" r="3.5"></circle><circle cx="19.5" cy="19.5" r="3.5"></circle><circle cx="27.5" cy="19.5" r="3.5"></circle><circle cx="35.5" cy="19.5" r="3.5"></circle></svg>
+</button>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 4px">
+<div style="height: 16px; display: flex; align-items: center; gap: 6px; font-family: 'Space Mono', ui-monospace, monospace; font-size: 11px; line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; color: {{t.muted}}">
+<span>{{setLabel}}</span>
+</div>
+<div role="img" aria-label="{{setText}}" style="position: relative; width: 88px; height: 40px; color: {{t.ink}}">
+<sc-for list="{{ setDots }}" as="d" hint-placeholder-count="24">
+<div style="position: absolute; left: {{d.x}}; top: {{d.y}}; width: 7px; height: 7px; border-radius: 50%; background: currentColor"></div>
+</sc-for>
+</div>
+<div style="height: 16px"></div>
+</div>
+<button type="button" aria-label="Lower" onClick="{{ lower }}" disabled="{{ stepOff }}" style="position: relative; flex: none; width: 72px; height: 72px; padding: 0; border: 0; background: none; color: {{stepInk}}; cursor: {{stepCursor}}; transition: color 0.3s ease">
+<svg width="40" height="24" viewBox="0 0 40 24" aria-hidden="true" style="position: absolute; left: 16px; top: 28px; fill: currentColor"><circle cx="3.5" cy="3.5" r="3.5"></circle><circle cx="11.5" cy="3.5" r="3.5"></circle><circle cx="19.5" cy="3.5" r="3.5"></circle><circle cx="27.5" cy="3.5" r="3.5"></circle><circle cx="35.5" cy="3.5" r="3.5"></circle><circle cx="11.5" cy="11.5" r="3.5"></circle><circle cx="19.5" cy="11.5" r="3.5"></circle><circle cx="27.5" cy="11.5" r="3.5"></circle><circle cx="19.5" cy="19.5" r="3.5"></circle></svg>
+</button>
+</div>
+<div aria-hidden="true" style="position: absolute; right: -12px; top: 0; width: 50px; height: 450px; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%); mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%)">
+<div style="position: absolute; right: 0; top: 0; width: 50px; color: {{t.muted}}; transform: translateY({{tapeY}}); transition: transform 0.3s ease">
+<sc-for list="{{ ticks }}" as="tk" hint-placeholder-count="40">
+<div style="position: relative; height: {{tk.h}}">
+<div style="position: absolute; right: 28px; top: {{tk.lt}}; height: 12px; font-family: 'Space Mono', ui-monospace, monospace; font-size: 11px; line-height: 12px; white-space: nowrap">{{tk.text}}</div>
+<div style="position: absolute; right: 0; top: {{tk.tt}}; height: 2px; border-radius: 1px; width: {{tk.w}}; background: {{tk.c}}"></div>
+</div>
+</sc-for>
+<sc-if value="{{ showCabin }}" hint-placeholder-val="{{ true }}">
+<svg width="16" height="16" viewBox="0 0 18 18" style="position: absolute; right: 28px; top: {{cabinTop}}; fill: none; stroke: {{t.ink}}; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: top 0.4s ease"><path d="M2.5 8.5L9 3l6.5 5.5M4.5 7.5V15h9V7.5"></path></svg>
+</sc-if>
+</div>
+</div>
+<div aria-hidden="true" style="position: absolute; right: -12px; top: 227px; width: 26px; height: 4px; border-radius: 2px; background: {{c.accent}}; transition: background-color 0.3s ease"></div>
+</div>
+
+<div style="order: 7; flex: none; height: 40px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; font-family: 'Space Mono', ui-monospace, monospace">
+<div style="display: flex; flex-direction: column; gap: 3px">
+<div style="font-size: 10px; line-height: 14px; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; color: {{t.muted}}">Supply</div>
+<div style="font-size: 16px; line-height: 22px; font-weight: 700; white-space: nowrap">{{tele.supply}}</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 3px">
+<div style="font-size: 10px; line-height: 14px; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; color: {{t.muted}}">Heater body</div>
+<div style="font-size: 16px; line-height: 22px; font-weight: 700; white-space: nowrap">{{tele.body}}</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 3px">
+<div style="font-size: 10px; line-height: 14px; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; color: {{t.muted}}">Run time</div>
+<div style="font-size: 16px; line-height: 22px; font-weight: 700; white-space: nowrap">{{tele.run}}</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 3px">
+<div style="font-size: 10px; line-height: 14px; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; color: {{t.muted}}">Altitude</div>
+<div style="font-size: 16px; line-height: 22px; font-weight: 700; white-space: nowrap">{{altitude}}</div>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"state":{"editor":"enum","default":"off","options":["off","starting","running","cooling","fan","fault","offline"],"section":"Heater"},"sets":{"editor":"enum","default":"temperature","options":["temperature","level"],"section":"Heater"},"units":{"editor":"enum","default":"C","options":["C","F"],"section":"Heater"},"heaters":{"editor":"enum","default":"one","options":["one","several"],"section":"Heater"},"demo":{"editor":"boolean","default":false,"section":"Heater"},"theme":{"editor":"enum","default":"light","options":["light","dark"],"section":"Appearance"},"plateau":{"editor":"boolean","default":true,"section":"Indicators"},"otherIcons":{"editor":"boolean","default":false,"section":"Indicators"},"longText":{"editor":"boolean","default":false,"section":"Layout"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+componentWillUnmount() {
+if (super.componentWillUnmount) super.componentWillUnmount();
+clearTimeout(this._t);
+}
+renderVals() {
+const p = this.props || {};
+const st = this.state || {};
+const flag = (v, d) => v == null ? d : (v === true || v === 'true');
+
+// Colour tokens. Every screen in the app carries the same two sets.
+const dark = (p.theme ?? 'light') === 'dark';
+const t = dark ? {
+ink: '#EEF2F4', muted: '#A7B4BC', base: '#10171C', surface: 'rgba(255, 255, 255, 0.07)',
+faint: 'rgba(238, 242, 244, 0.45)', ghost: 'rgba(238, 242, 244, 0.24)', lockLine: 'rgba(238, 242, 244, 0.35)', lockFill: 'rgba(238, 242, 244, 0.14)',
+ok: '#5FCB93', heatBg: '#2B1D0F', heat: '#F0A860', coolBg: '#10232F', cool: '#8CC7E6', faultBg: '#2E1512', fault: '#F2958A',
+onAccent: '#10171C', heatTint: 'rgba(240, 168, 96, 0.22)', coolTint: 'rgba(140, 199, 230, 0.22)'
+} : {
+ink: '#14202A', muted: '#4E5C66', base: '#F4F7F8', surface: 'rgba(255, 255, 255, 0.55)',
+faint: 'rgba(20, 32, 42, 0.45)', ghost: 'rgba(20, 32, 42, 0.22)', lockLine: 'rgba(20, 32, 42, 0.35)', lockFill: 'rgba(20, 32, 42, 0.14)',
+ok: '#1B7548', heatBg: '#FBEAD3', heat: '#9A4A06', coolBg: '#E0EDF3', cool: '#2B6A88', faultBg: '#FBE5E1', fault: '#B0352A',
+onAccent: '#FFFFFF', heatTint: 'rgba(154, 74, 6, 0.22)', coolTint: 'rgba(43, 106, 136, 0.24)'
+};
+const INK = t.ink;
+const MUTED = t.muted;
+// Links lead to the matching light or dark copy of each screen.
+const page = (name) => name + (dark ? 'Dark' : '') + '.dc.html';
+
+// The Tweaks state is the starting point; pressing a button overrides it
+// until the tweak changes again.
+const propPhase = p.state ?? 'off';
+const phase = (st.phase != null && st.under === propPhase) ? st.phase : propPhase;
+const base = phase === 'igniting' ? 'starting' : phase;
+const offline = base === 'offline';
+const isTemp = (p.sets ?? 'temperature') !== 'level';
+const isF = (p.units ?? 'C') === 'F';
+const unit = isF ? '°F' : '°C';
+const toF = (c) => Math.round(c * 9 / 5 + 32);
+const long = flag(p.longText, false);
+// With one saved heater the header leads with a plus (add a heater); the
+// list of heaters, and the back chevron to it, only exist from two heaters up.
+const several = (p.heaters ?? 'one') === 'several';
+const demo = flag(p.demo, false);
+const plateau = flag(p.plateau, true) && !offline;
+const otherIcons = flag(p.otherIcons, false) && !offline;
+const target = isF ? (st.targetF ?? 70) : (st.target ?? 21);
+const level = st.level ?? 6;
+// Fan only has its own 1 to 10 level, whatever the heating mode is set to.
+// Seen on an Hcalory heater; other makes still need checking.
+const fanMode = base === 'fan';
+const fanLevel = st.fanLevel ?? 5;
+// True when the setpoint on show is a temperature.
+const tempSet = isTemp && !fanMode;
+
+const play = (seq) => {
+clearTimeout(this._t);
+const step = (i) => {
+this.setState({ phase: seq[i], under: propPhase });
+if (i + 1 < seq.length) this._t = setTimeout(() => step(i + 1), 2600);
+};
+step(0);
+};
+const start = () => play(['starting', 'igniting', 'running']);
+const stop = () => play(['cooling', 'off']);
+const fanOn = () => play(['fan']);
+const fanOff = () => play(['off']);
+
+const c = {
+off: { bg: t.base, accent: INK },
+starting: { bg: t.heatBg, accent: t.heat },
+running: { bg: t.heatBg, accent: t.heat },
+cooling: { bg: t.coolBg, accent: t.cool },
+fan: { bg: t.coolBg, accent: t.cool },
+fault: { bg: t.faultBg, accent: t.fault },
+offline: { bg: t.base, accent: INK }
+}[base];
+
+// Sample readings, one set per state. Offline has none.
+const data = {
+off: { cabin: 12, supply: '12.8 V', body: '12 °C', run: '0:00' },
+starting: { cabin: 13, supply: '11.9 V', body: '46 °C', run: '0:02' },
+running: { cabin: 18, supply: '13.1 V', body: '164 °C', run: '0:42' },
+cooling: { cabin: 21, supply: '12.7 V', body: '96 °C', run: '1:58' },
+fan: { cabin: 24, supply: '12.9 V', body: '26 °C', run: '0:12' },
+fault: { cabin: 14, supply: '12.6 V', body: '58 °C', run: '0:17' },
+offline: { cabin: null, supply: '--', body: '--', run: '--' }
+}[base];
+
+// The error codes the heater's own display shows (E-01 to E-10), with the
+// error's name and what to do. Tapping the status steps through all of them.
+const ERRORS = [
+['01', 'Supply voltage too low.', ' Charge the battery or check the power cable, then try again.'],
+['02', 'Supply voltage too high.', ' Check the charger or alternator output, then try again.'],
+['03', 'Glow plug fault.', ' The glow plug or its wiring has failed. Check its connector, then try again.'],
+['04', 'Fuel pump fault.', ' Check the pump plug and the wiring under the vehicle, then try again.'],
+['05', 'Overheating.', ' The heater got too hot. Clear the air inlet and outlet, let it cool, then try again.'],
+['06', 'Fan motor fault.', ' The fan is not turning as it should. Check nothing blocks it, then try again.'],
+['07', 'Communication fault.', ' The controller lost contact with the heater. Check the cable between them.'],
+['08', 'Flame went out.', ' The heater stopped. Check there is fuel in the tank, then try again.'],
+['09', 'Temperature sensor fault.', ' A sensor on the heater body has failed. Check its connector, then try again.'],
+['10', 'Failed to start.', ' The heater did not light. Check the fuel supply and the exhaust, then try again.']
+];
+// Error 08 shows first; the longest-text tweak starts on the longest one.
+const errIdx = (st.err ?? (long ? 8 : 7)) % ERRORS.length;
+const err = ERRORS[errIdx];
+
+const text = {
+off: ['Off', 'Slide the flame right for heat, or the fan left for air only.'],
+fan: ['Fan only', 'Moving air with no heat, at fan level ' + fanLevel + ' of 10. Runs until you stop it.'],
+starting: ['Starting', 'The glow plug is warming. Heat in about 3 minutes.'],
+igniting: ['Igniting', 'Fuel is flowing. Heat in about 2 minutes.'],
+running: ['Heating', (isTemp ? 'Heating the cabin to ' + target + ' ' + unit + '.' : 'Running at level ' + level + ' of 10.') + ' Runs until you stop it.'],
+cooling: ['Cooling down', 'The fan runs for about 3 minutes. Keep the power connected.'],
+fault: ['Error ' + err[0], err[2], err[1]],
+offline: ['Not connected', 'Can’t reach the heater. It carries on as it was, so use its own controller if you need to stop it.']
+}[phase];
+
+// The sample readings are stored in °C and shown in the chosen unit.
+const hasCabin = data.cabin != null;
+const cabin = !hasCabin ? null : (isF ? toF(data.cabin) : data.cabin);
+const tele = { supply: data.supply, body: (isF && hasCabin) ? toF(parseInt(data.body, 10)) + ' °F' : data.body, run: data.run };
+
+// Tape scale on the right edge. The setpoint marker stays put and the tape
+// slides under it: -10 to 45 °C at 12 px per degree, the same span in °F at
+// 8 px per degree, or levels 1 to 10 at 36 px.
+const setV = tempSet ? target : (fanMode ? fanLevel : level);
+const lo = !tempSet ? 1 : (isF ? 14 : -10);
+const hi = !tempSet ? 10 : (isF ? 113 : 45);
+const pitch = !tempSet ? 36 : (isF ? 8 : 12);
+const onTape = tempSet && hasCabin;
+const ticks = [];
+for (let v = hi; v >= lo; v--) {
+const major = !tempSet || v % 5 === 0;
+const isCabin = onTape && v === cabin;
+// A number steps aside when the cabin marker lands on it.
+const shown = major && !(onTape && Math.abs(v - cabin) * pitch < 16);
+ticks.push({
+h: pitch + 'px',
+tt: (pitch / 2 - 1) + 'px',
+lt: (pitch / 2 - 6) + 'px',
+w: (major || isCabin) ? '22px' : '12px',
+c: (major || isCabin) ? INK : t.faint,
+text: shown ? String(v) : ''
+});
+}
+const rowY = (v) => (hi - v) * pitch + pitch / 2;
+
+// One dot grid for every number: 8 px pitch, 7 px dots. The big digits are
+// the 10 Pixel Bold patterns (strokes two dots wide, ten rows tall). The small
+// glyphs are three by five with strokes one dot wide, on the same grid.
+//
+// ATTRIBUTION, keep with these patterns and in the app's open-source notices:
+// the BIG digit patterns are derived from the font "10 Pixel" Bold,
+// designed by MagicType (www.magictype.in).
+// Copyright 2023 The 10 Pixel Project Authors (https://github.com/magictype/10-pixel).
+// Licensed under the SIL Open Font License, Version 1.1 (https://scripts.sil.org/OFL).
+const BIG = {
+'0': ['.XXXX.', 'XXXXXX', 'XX..XX', 'XX..XX', 'XX..XX', 'XX..XX', 'XX..XX', 'XX..XX', 'XXXXXX', '.XXXX.'],
+'1': ['..XX..', 'XXXX..', 'XXXX..', '..XX..', '..XX..', '..XX..', '..XX..', '..XX..', 'XXXXXX', 'XXXXXX'],
+'2': ['.XXXX.', 'XXXXXX', 'XX..XX', '....XX', '...XXX', '.XXXX.', 'XXX...', 'XX....', 'XXXXXX', 'XXXXXX'],
+'3': ['.XXXX.', 'XXXXXX', 'XX..XX', '....XX', '..XXX.', '..XXXX', '....XX', 'XX..XX', 'XXXXXX', '.XXXX.'],
+'4': ['XX..XX.', 'XX..XX.', 'XX..XX.', 'XX..XX.', 'XX..XX.', 'XXXXXXX', '.XXXXXX', '....XX.', '....XX.', '....XX.'],
+'5': ['XXXXXX', 'XXXXXX', 'XX..XX', 'XX....', 'XXXXX.', 'XXXXXX', '....XX', 'XX..XX', 'XXXXXX', '.XXXX.'],
+'6': ['.XXXX.', 'XXXXXX', 'XX..XX', 'XX....', 'XXXXX.', 'XXXXXX', 'XX..XX', 'XX..XX', 'XXXXXX', '.XXXX.'],
+'7': ['XXXXXX', 'XXXXXX', 'XX..XX', 'XX..XX', '....XX', '...XX.', '...XX.', '..XX..', '..XX..', '..XX..'],
+'8': ['.XXXX.', 'XXXXXX', 'XX..XX', 'XX..XX', '.XXXX.', 'XXXXXX', 'XX..XX', 'XX..XX', 'XXXXXX', '.XXXX.'],
+'9': ['.XXXX.', 'XXXXXX', 'XX..XX', 'XX..XX', 'XXXXXX', '.XXXXX', '....XX', 'XX..XX', 'XXXXXX', '.XXXX.']
+};
+// Shown in each cell when there is no reading.
+const DASH = ['......', '......', '......', '......', '.XXXX.', '.XXXX.', '......', '......', '......', '......'];
+const SMALL = {
+'0': ['XXX', 'X.X', 'X.X', 'X.X', 'XXX'],
+'1': ['.X.', 'XX.', '.X.', '.X.', 'XXX'],
+'2': ['XXX', '..X', 'XXX', 'X..', 'XXX'],
+'3': ['XXX', '..X', 'XXX', '..X', 'XXX'],
+'4': ['X.X', 'X.X', 'XXX', '..X', '..X'],
+'5': ['XXX', 'X..', 'XXX', '..X', 'XXX'],
+'6': ['XXX', 'X..', 'XXX', 'X.X', 'XXX'],
+'7': ['XXX', '..X', '..X', '..X', '..X'],
+'8': ['XXX', 'X.X', 'XXX', 'X.X', 'XXX'],
+'9': ['XXX', 'X.X', 'XXX', '..X', 'XXX'],
+'C': ['.XX', 'X..', 'X..', 'X..', '.XX'],
+'F': ['XXX', 'X..', 'XX.', 'X..', 'X..'],
+'°': ['.X.', 'X.X', '.X.']
+};
+const MINUS = ['XXX', 'XXX'];
+const put = (list, pat, col, row, top) => {
+pat.forEach((line, r) => {
+for (let i = 0; i < line.length; i++) {
+if (line[i] === 'X') list.push({ x: ((col + i) * 8) + 'px', y: (top + (row + r) * 8) + 'px' });
+}
+});
+};
+
+// Big reading: two 8-column cells, then the unit stacked beside them with the
+// degree sign level with the top row and the letter on the bottom row. Ten
+// rows, starting 8 px down so the dots sit where the font's did. A third
+// digit (100 °F and over) squeezes in by starting one column further left.
+const heroDots = [];
+const cabinDigits = hasCabin ? String(Math.abs(cabin)).split('').slice(-3) : [];
+const wide = cabinDigits.length > 2;
+const cellCols = wide ? [0, 7, 15] : (cabinDigits.length === 2 ? [1, 9] : [9]);
+cabinDigits.forEach((g, i) => put(heroDots, BIG[g], cellCols[i], 0, 8));
+if (!hasCabin) { put(heroDots, DASH, 1, 0, 8); put(heroDots, DASH, 9, 0, 8); }
+if (hasCabin && cabin < 0) put(heroDots, MINUS, cabinDigits.length === 2 ? -3 : 5, 4, 8);
+const unitCol = wide ? 23 : 17;
+put(heroDots, SMALL['°'], unitCol, 0, 8);
+put(heroDots, SMALL[isF ? 'F' : 'C'], unitCol, 5, 8);
+// Indicator icons are always drawn: full strength when on, faint when off.
+const mark = (on, what) => ({ c: on ? INK : t.ghost, label: what + (on ? ': on' : ': off') });
+// Setpoint: small glyphs with one empty column between them, centred in
+// an 11-column strip.
+// With no connection the setpoint is unknown, so it shows two dashes.
+const setGlyphs = offline ? ['-', '-'] : String(setV).split('').concat(tempSet ? ['°'] : []);
+const setDots = [];
+let setCol = Math.floor((11 - (setGlyphs.length * 4 - 1)) / 2);
+setGlyphs.forEach((g) => { put(setDots, g === '-' ? ['...', '...', 'XXX'] : SMALL[g], setCol, 0, 0); setCol += 4; });
+const step = (d) => {
+if (offline) return;
+if (fanMode) this.setState({ fanLevel: Math.min(10, Math.max(1, fanLevel + d)) });
+else if (!isTemp) this.setState({ level: Math.min(10, Math.max(1, level + d)) });
+else if (isF) this.setState({ targetF: Math.min(90, Math.max(46, target + d)) });
+else this.setState({ target: Math.min(32, Math.max(8, target + d)) });
+};
+
+// Two slide handles in one track. The heat handle rests at the left end and
+// slides right; the fan handle rests at the right end and slides left.
+// Sliding a handle back to its own end stops what it started.
+const TRAVEL = 282;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const pos = (base === 'starting' || base === 'running') ? 1 : (base === 'fan' ? -1 : 0);
+const locked = base === 'cooling' || offline;
+const rest = { heat: pos === 1 ? 1 : 0, fan: pos === -1 ? 1 : 0 };
+const dir = { heat: 1, fan: -1 };
+const held = (st.dragging && this._drag) ? this._drag.which : null;
+const dxOf = (e) => (e.clientX - this._drag.x0) / this._drag.scale;
+const at = (w, dx) => clamp(rest[w] + dir[w] * dx / TRAVEL, 0, 1);
+const prog = {
+heat: held === 'heat' ? at('heat', st.dx || 0) : rest.heat,
+fan: held === 'fan' ? at('fan', st.dx || 0) : rest.fan
+};
+const endDrag = () => {
+this._drag = null;
+this.setState({ dragging: false, dx: 0 });
+};
+const settle = (w, q) => {
+if (pos === 0 && q >= 0.75) { if (w === 'heat') start(); else fanOn(); }
+else if (w === 'heat' && pos === 1 && q <= 0.25) stop();
+else if (w === 'fan' && pos === -1 && q <= 0.25) fanOff();
+};
+const handle = (w) => {
+const other = w === 'heat' ? 'fan' : 'heat';
+const gone = rest[other] === 1;
+const off = locked || gone;
+const fwd = w === 'heat' ? 'ArrowRight' : 'ArrowLeft';
+const back = w === 'heat' ? 'ArrowLeft' : 'ArrowRight';
+const aria = w === 'heat'
+? (rest.heat === 1
+? 'Heating is on. Slide left, or press the left arrow, to stop.'
+: (base === 'fault'
+? 'Slide right, or press the right arrow, to try heating again.'
+: 'Slide right, or press the right arrow, to start heating.'))
+: (rest.fan === 1
+? 'The fan is on. Slide right, or press the right arrow, to stop.'
+: 'Slide left, or press the left arrow, to run the fan only.');
+return {
+x: (w === 'heat' ? 4 + prog.heat * TRAVEL : 286 - prog.fan * TRAVEL) + 'px',
+// A handle fades out as the other one is dragged across the track.
+o: clamp(1 - prog[other] * 2.5, 0, 1),
+off: off,
+gone: gone,
+pe: off ? 'none' : 'auto',
+bg: locked ? t.lockFill : (w === 'fan' ? t.cool : (base === 'fault' ? t.fault : t.heat)),
+cursor: off ? 'default' : (held === w ? 'grabbing' : 'grab'),
+aria: aria,
+down: (e) => {
+if (off || this._drag || (e.button != null && e.button > 0)) return;
+const track = e.currentTarget.offsetParent || e.currentTarget.parentElement;
+const scale = (track.getBoundingClientRect().width / track.offsetWidth) || 1;
+try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err2) {}
+this._drag = { x0: e.clientX, scale: scale, which: w };
+this.setState({ dragging: true, dx: 0 });
+},
+move: (e) => {
+if (!this._drag || this._drag.which !== w) return;
+if (e.pointerType === 'mouse' && e.buttons === 0) { endDrag(); return; }
+this.setState({ dx: dxOf(e) });
+},
+up: (e) => {
+if (!this._drag || this._drag.which !== w) return;
+const q = at(w, dxOf(e));
+endDrag();
+settle(w, q);
+},
+cancel: () => { if (this._drag && this._drag.which === w) endDrag(); },
+key: (e) => {
+if (off) return;
+if (e.key === fwd) { e.preventDefault(); settle(w, 1); }
+if (e.key === back) { e.preventDefault(); settle(w, 0); }
+}
+};
+};
+const sl = {
+line: locked ? t.lockLine : INK,
+heatTintO: prog.heat,
+fanTintO: prog.fan,
+idleO: pos === 0 ? clamp(1 - 2 * Math.max(prog.heat, prog.fan), 0, 1) * (locked ? 0.4 : 1) : 0,
+stopHeatO: pos === 1 ? prog.heat : 0,
+stopFanO: pos === -1 ? prog.fan : 0,
+goLabel: base === 'fault' ? 'Try again' : 'Heat',
+ink: locked ? MUTED : t.onAccent,
+slide: held ? 'none' : 'transform 0.25s ease, background-color 0.3s ease, opacity 0.25s ease',
+fade: held ? 'none' : 'opacity 0.25s ease',
+heat: handle('heat'),
+fan: handle('fan')
+};
+
+return {
+t: t,
+c: c,
+sl: sl,
+nav: { settings: page('Settings') },
+lead: several
+? { href: page('Heaters'), label: 'Back to all heaters', d: 'M10 5l-7 7 7 7' }
+: { href: page('AddHeater'), label: 'Add a heater', d: 'M10 5v14M3 12h14' },
+conn: offline
+? { dot: t.ghost, label: 'Not connected' }
+: (demo ? { dot: t.cool, label: 'Demo heater' } : { dot: t.ok, label: 'Connected' }),
+// The setpoint arrows grey out and stop working with no connection.
+stepInk: offline ? t.ghost : t.ink,
+stepOff: offline,
+stepCursor: offline ? 'default' : 'pointer',
+heaterName: long ? 'Rear cabin heater (Planar 2D)' : 'Van heater',
+headline: text[0],
+detail: text[1],
+// On a fault the sentence opens with the heater's own name for the error, in bold.
+detailLead: text[2] || '',
+// On a fault, tapping the status shows the next error in the list.
+nextError: () => { if (base === 'fault') this.setState({ err: (errIdx + 1) % ERRORS.length }); },
+statusOff: base !== 'fault',
+statusCursor: base === 'fault' ? 'pointer' : 'default',
+ticks: ticks,
+tapeY: (229 - rowY(setV)) + 'px',
+cabinTop: (onTape ? rowY(cabin) - 8 : 0) + 'px',
+showCabin: onTape,
+heroDots: heroDots,
+cabinText: hasCabin ? cabin + ' ' + unit : 'No reading',
+// The icon row runs from the first digit's left edge to the unit's right edge.
+iconRow: { left: (wide ? 0 : 8) + 'px', w: ((unitCol + 3) * 8 - 1 - (wide ? 0 : 8)) + 'px' },
+icon: {
+plateau: mark(plateau, 'High plateau mode'),
+timer: mark(otherIcons, 'Timer'),
+frost: mark(otherIcons, 'Frost protection'),
+battery: mark(otherIcons, 'Low supply voltage warning')
+},
+setDots: setDots,
+setText: offline ? 'No setpoint' : setV + (tempSet ? ' ' + unit : ''),
+setLabel: fanMode ? 'Fan level' : (isTemp ? 'Set to' : 'Level'),
+tele: tele,
+altitude: offline ? '--' : (plateau ? '2,140 m' : '310 m'),
+lower: () => step(-1),
+raise: () => step(1)
+};
+}
+}
+</script>
+</body>
+</html>

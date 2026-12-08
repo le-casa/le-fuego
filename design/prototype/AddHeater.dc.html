@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add a heater</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@500;700&family=Space+Mono:wght@400;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 54px 20px 34px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; background: {{t.base}}; color: {{t.ink}}; font-family: 'League Spartan', system-ui, sans-serif">
+
+<div style="flex: none; height: 44px; display: flex; align-items: center; gap: 8px">
+<sc-if value="{{ hasBack }}" hint-placeholder-val="{{ true }}">
+<a href="{{nav.back}}" aria-label="Back" style="flex: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: flex-start; color: {{t.ink}}; text-decoration: none">
+<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M10 5l-7 7 7 7"></path></svg>
+</a>
+</sc-if>
+<sc-if value="{{ noBack }}" hint-placeholder-val="{{ false }}">
+<div style="flex: none; width: 44px; height: 44px"></div>
+</sc-if>
+<h1 style="flex: 1 1 0; min-width: 0; margin: 0; padding-top: 3px; font-size: 22px; line-height: 24px; font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Add a heater</h1>
+<div style="flex: none; width: 44px; height: 44px"></div>
+</div>
+
+<div style="flex: none; height: 109px; display: flex; flex-direction: column; justify-content: center; gap: 2px">
+<div style="height: 44px; font-size: 38px; line-height: 44px; font-weight: 700; white-space: nowrap">Searching</div>
+<div style="height: 63px; font-size: 17px; line-height: 21px; font-weight: 500; color: {{t.muted}}">Switch the heater's controller on and stay within a few metres.</div>
+</div>
+
+<div style="flex: none; height: 16px; font-family: 'Space Mono', ui-monospace, monospace; font-size: 11px; line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase; color: {{t.muted}}">Found nearby</div>
+
+<a href="{{nav.pin}}" style="flex: none; height: 76px; box-sizing: border-box; padding: 0 16px; border-radius: 18px; background: {{t.surface}}; color: {{t.ink}}; text-decoration: none; display: flex; align-items: center; gap: 12px">
+<span style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="padding-top: 3px; font-family: 'Space Mono', ui-monospace, monospace; font-size: 17px; line-height: 22px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">BYD-7C21</span>
+<span style="font-size: 15px; line-height: 20px; font-weight: 500; color: {{t.muted}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Recognised. Ready to add.</span>
+</span>
+<svg width="20" height="20" viewBox="0 0 20 20" role="img" aria-label="Strong signal" style="flex: none; fill: none; stroke: {{t.ink}}; stroke-width: 2.5; stroke-linecap: round"><path d="M4 16v-3M10 16V9M16 16V4"></path></svg>
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="flex: none; fill: none; stroke: {{t.muted}}; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M6 3l5 5-5 5"></path></svg>
+</a>
+
+<a href="{{nav.pin}}" style="flex: none; height: 76px; box-sizing: border-box; padding: 0 16px; border-radius: 18px; background: {{t.surface}}; color: {{t.ink}}; text-decoration: none; display: flex; align-items: center; gap: 12px">
+<span style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="padding-top: 3px; font-family: 'Space Mono', ui-monospace, monospace; font-size: 17px; line-height: 22px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Air Heater</span>
+<span style="font-size: 15px; line-height: 20px; font-weight: 500; color: {{t.muted}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Recognised. Ready to add.</span>
+</span>
+<svg width="20" height="20" viewBox="0 0 20 20" role="img" aria-label="Medium signal" style="flex: none; fill: none; stroke-width: 2.5; stroke-linecap: round"><path d="M4 16v-3M10 16V9" style="stroke: {{t.ink}}"></path><path d="M16 16V4" style="stroke: {{t.ghost}}"></path></svg>
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="flex: none; fill: none; stroke: {{t.muted}}; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M6 3l5 5-5 5"></path></svg>
+</a>
+
+<a href="{{nav.pin}}" style="flex: none; height: 76px; box-sizing: border-box; padding: 0 16px; border-radius: 18px; background: {{t.surface}}; color: {{t.ink}}; text-decoration: none; display: flex; align-items: center; gap: 12px">
+<span style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="padding-top: 3px; font-family: 'Space Mono', ui-monospace, monospace; font-size: 17px; line-height: 22px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Heater5004</span>
+<span style="font-size: 15px; line-height: 20px; font-weight: 500; color: {{t.muted}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Needs a quick check to tell its type.</span>
+</span>
+<svg width="20" height="20" viewBox="0 0 20 20" role="img" aria-label="Weak signal" style="flex: none; fill: none; stroke-width: 2.5; stroke-linecap: round"><path d="M4 16v-3" style="stroke: {{t.ink}}"></path><path d="M10 16V9M16 16V4" style="stroke: {{t.ghost}}"></path></svg>
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="flex: none; fill: none; stroke: {{t.muted}}; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M6 3l5 5-5 5"></path></svg>
+</a>
+
+<a href="{{nav.demo}}" style="flex: none; height: 76px; box-sizing: border-box; padding: 0 14px; border: 2px dashed {{t.ghost}}; border-radius: 18px; color: {{t.ink}}; text-decoration: none; display: flex; align-items: center; gap: 12px">
+<span style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="padding-top: 3px; font-size: 17px; line-height: 22px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Demo heater</span>
+<span style="font-size: 15px; line-height: 20px; font-weight: 500; color: {{t.muted}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Try the app without a real heater.</span>
+</span>
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="flex: none; fill: none; stroke: {{t.muted}}; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M6 3l5 5-5 5"></path></svg>
+</a>
+
+<div style="flex: 1 1 0; min-height: 0"></div>
+
+<a href="{{nav.help}}" style="flex: none; height: 44px; box-sizing: border-box; padding-top: 3px; color: {{t.muted}}; display: flex; align-items: center; justify-content: center; font-size: 16px; line-height: 20px; font-weight: 700; text-decoration: underline">My heater is not listed</a>
+
+<button type="button" style="flex: none; height: 64px; box-sizing: border-box; padding: 4px 0 0; border: 2px solid {{t.ink}}; border-radius: 18px; background: {{t.surface}}; color: {{t.ink}}; font-family: inherit; font-size: 20px; line-height: 24px; font-weight: 700; cursor: pointer">Search again</button>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"from":{"editor":"enum","default":"heater","options":["heater","list","firstRun"],"section":"Flow"},"theme":{"editor":"enum","default":"light","options":["light","dark"],"section":"Appearance"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const dark = ((this.props || {}).theme ?? 'light') === 'dark';
+const t = dark
+? { ink: '#EEF2F4', muted: '#A7B4BC', base: '#10171C', surface: 'rgba(255, 255, 255, 0.07)', ghost: 'rgba(238, 242, 244, 0.24)' }
+: { ink: '#14202A', muted: '#4E5C66', base: '#F4F7F8', surface: 'rgba(255, 255, 255, 0.55)', ghost: 'rgba(20, 32, 42, 0.22)' };
+const page = (name) => name + (dark ? 'Dark' : '') + '.dc.html';
+// Where the back chevron leads: the heater screen (one saved heater), the
+// list (two or more), or nowhere on first run, when there is nothing behind.
+const from = (this.props || {}).from ?? 'heater';
+return {
+t: t,
+hasBack: from !== 'firstRun',
+noBack: from === 'firstRun',
+nav: { back: page(from === 'list' ? 'Heaters' : 'Main'), pin: page('Pin'), demo: page('MainDemo'), help: page('NotListed') }
+};
+}
+}
+</script>
+</body>
+</html>

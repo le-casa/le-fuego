@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Enter the heater PIN</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@500;700&family=Space+Mono:wght@400;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 54px 20px 34px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; background: {{t.base}}; color: {{t.ink}}; font-family: 'League Spartan', system-ui, sans-serif">
+
+<div style="flex: none; height: 44px; display: flex; align-items: center; gap: 8px">
+<a href="{{nav.add}}" aria-label="Back to the search" style="flex: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: flex-start; color: {{t.ink}}; text-decoration: none">
+<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M10 5l-7 7 7 7"></path></svg>
+</a>
+<h1 style="flex: 1 1 0; min-width: 0; margin: 0; padding-top: 3px; font-family: 'Space Mono', ui-monospace, monospace; font-size: 18px; line-height: 24px; font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">BYD-7C21</h1>
+<div style="flex: none; width: 44px; height: 44px"></div>
+</div>
+
+<div style="flex: none; height: 109px; display: flex; flex-direction: column; justify-content: center; gap: 2px">
+<div style="height: 44px; font-size: 38px; line-height: 44px; font-weight: 700; white-space: nowrap">Heater PIN</div>
+<div style="height: 63px; font-size: 17px; line-height: 21px; font-weight: 500; color: {{t.muted}}">Type the 4-digit PIN that is set on the heater's own controller.</div>
+</div>
+
+<div role="img" aria-label="{{pinLabel}}" style="flex: none; height: 88px; display: flex; justify-content: center; gap: 12px">
+<div style="position: relative; width: 64px; height: 88px; box-sizing: border-box; border: 2px solid {{cell.b0}}; border-radius: 14px; background: {{t.surface}}; color: {{t.ink}}">
+<sc-for list="{{ cell.d0 }}" as="d" hint-placeholder-count="10">
+<div style="position: absolute; left: {{d.x}}; top: {{d.y}}; width: 7px; height: 7px; border-radius: 50%; background: currentColor"></div>
+</sc-for>
+</div>
+<div style="position: relative; width: 64px; height: 88px; box-sizing: border-box; border: 2px solid {{cell.b1}}; border-radius: 14px; background: {{t.surface}}; color: {{t.ink}}">
+<sc-for list="{{ cell.d1 }}" as="d" hint-placeholder-count="10">
+<div style="position: absolute; left: {{d.x}}; top: {{d.y}}; width: 7px; height: 7px; border-radius: 50%; background: currentColor"></div>
+</sc-for>
+</div>
+<div style="position: relative; width: 64px; height: 88px; box-sizing: border-box; border: 2px solid {{cell.b2}}; border-radius: 14px; background: {{t.surface}}; color: {{t.ink}}">
+<sc-for list="{{ cell.d2 }}" as="d" hint-placeholder-count="10">
+<div style="position: absolute; left: {{d.x}}; top: {{d.y}}; width: 7px; height: 7px; border-radius: 50%; background: currentColor"></div>
+</sc-for>
+</div>
+<div style="position: relative; width: 64px; height: 88px; box-sizing: border-box; border: 2px solid {{cell.b3}}; border-radius: 14px; background: {{t.surface}}; color: {{t.ink}}">
+<sc-for list="{{ cell.d3 }}" as="d" hint-placeholder-count="10">
+<div style="position: absolute; left: {{d.x}}; top: {{d.y}}; width: 7px; height: 7px; border-radius: 50%; background: currentColor"></div>
+</sc-for>
+</div>
+</div>
+
+<div style="flex: 1 1 0; min-height: 0"></div>
+
+<div style="flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<button type="button" onClick="{{ key.k1 }}" style="height: 60px; padding: 4px 0 0; border: 0; border-radius: 16px; background: {{t.surface}}; color: {{t.ink}}; font-family: inherit; font-size: 26px; line-height: 30px; font-weight: 700; cursor: pointer">1</button>
+<button type="button" onClick="{{ key.k2 }}" style="height: 60px; padding: 4px 0 0; border: 0; border-radius: 16px; background: {{t.surface}}; color: {{t.ink}}; font-family: inherit; font-size: 26px; line-height: 30px; font-weight: 700; cursor: pointer">2</button>
+<button type="button" onClick="{{ key.k3 }}" style="height: 60px; padding: 4px 0 0; border: 0; border-radius: 16px; background: {{t.surface}}; color: {{t.ink}}; font-family: inherit; font-size: 26px; line-height: 30px; font-weight: 700; cursor: pointer">3</button>
+<button type="button" onClick="{{ key.k4 }}" style="height: 60px; padding: 4px 0 0; border: 0; border-radius: 16px; background: {{t.surface}}; color: {{t.ink}}; font-family: inherit; font-size: 26px; line-height: 30px; font-weight: 700; cursor: pointer">4</button>
+<button type="button" onClick="{{ key.k5 }}" style="height: 60px; padding: 4px 0 0; border: 0; border-radius: 16px; background: {{t.surface}}; color: {{t.ink}}; font-family: inherit; font-size: 26px; line-height: 30px; font-weight: 700; cursor: pointer">5</button>
+<button type="button" onClick="{{ key.k6 }}" style="height: 60px; padding: 4px 0 0; border: 0; border-radius: 16px; background: {{t.surface}}; color: {{t.ink}}; font-family: inherit; font-size: 26px; line-height: 30px; font-weight: 700; cursor: pointer">6</button>
+<button type="button" onClick="{{ key.k7 }}" style="height: 60px; padding: 4px 0 0; border: 0; border-radius: 16px; background: {{t.surface}}; color: {{t.ink}}; font-family: inherit; font-size: 26px; line-height: 30px; font-weight: 700; cursor: pointer">7</button>
+<button type="button" onClick="{{ key.k8 }}" style="height: 60px; padding: 4px 0 0; border: 0; border-radius: 16px; background: {{t.surface}}; color: {{t.ink}}; font-family: inherit; font-size: 26px; line-height: 30px; font-weight: 700; cursor: pointer">8</button>
+<button type="button" onClick="{{ key.k9 }}" style="height: 60px; padding: 4px 0 0; border: 0; border-radius: 16px; background: {{t.surface}}; color: {{t.ink}}; font-family: inherit; font-size: 26px; line-height: 30px; font-weight: 700; cursor: pointer">9</button>
+<div></div>
+<button type="button" onClick="{{ key.k0 }}" style="height: 60px; padding: 4px 0 0; border: 0; border-radius: 16px; background: {{t.surface}}; color: {{t.ink}}; font-family: inherit; font-size: 26px; line-height: 30px; font-weight: 700; cursor: pointer">0</button>
+<button type="button" aria-label="Delete the last digit" onClick="{{ key.del }}" style="height: 60px; padding: 0; border: 0; border-radius: 16px; background: none; color: {{t.ink}}; display: flex; align-items: center; justify-content: center; cursor: pointer">
+<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M10 6h13a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H10l-7-8zM13 11l6 6M19 11l-6 6"></path></svg>
+</button>
+</div>
+
+<sc-if value="{{ done }}" hint-placeholder-val="{{ false }}">
+<a href="{{nav.main}}" style="flex: none; height: 64px; box-sizing: border-box; padding: 4px 0 0; border: 2px solid {{t.ink}}; border-radius: 18px; background: {{t.ink}}; color: {{t.base}}; text-decoration: none; display: flex; align-items: center; justify-content: center; font-size: 20px; line-height: 24px; font-weight: 700">Add this heater</a>
+</sc-if>
+<sc-if value="{{ notDone }}" hint-placeholder-val="{{ true }}">
+<button type="button" disabled="{{ notDone }}" style="flex: none; height: 64px; box-sizing: border-box; padding: 4px 0 0; border: 2px solid {{t.lockLine}}; border-radius: 18px; background: none; color: {{t.muted}}; font-family: inherit; font-size: 20px; line-height: 24px; font-weight: 700">Add this heater</button>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","default":"light","options":["light","dark"],"section":"Appearance"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const dark = ((this.props || {}).theme ?? 'light') === 'dark';
+const t = dark
+? { ink: '#EEF2F4', muted: '#A7B4BC', base: '#10171C', surface: 'rgba(255, 255, 255, 0.07)', lockLine: 'rgba(238, 242, 244, 0.35)', cool: '#8CC7E6' }
+: { ink: '#14202A', muted: '#4E5C66', base: '#F4F7F8', surface: 'rgba(255, 255, 255, 0.55)', lockLine: 'rgba(20, 32, 42, 0.35)', cool: '#2B6A88' };
+const page = (name) => name + (dark ? 'Dark' : '') + '.dc.html';
+const pin = (this.state || {}).pin ?? '';
+
+// Small dot glyphs: three by five, on the same 8 px grid as the heater screen.
+const SMALL = {
+'0': ['XXX', 'X.X', 'X.X', 'X.X', 'XXX'], '1': ['.X.', 'XX.', '.X.', '.X.', 'XXX'], '2': ['XXX', '..X', 'XXX', 'X..', 'XXX'],
+'3': ['XXX', '..X', 'XXX', '..X', 'XXX'], '4': ['X.X', 'X.X', 'XXX', '..X', '..X'], '5': ['XXX', 'X..', 'XXX', '..X', 'XXX'],
+'6': ['XXX', 'X..', 'XXX', 'X.X', 'XXX'], '7': ['XXX', '..X', '..X', '..X', '..X'], '8': ['XXX', 'X.X', 'XXX', 'X.X', 'XXX'],
+'9': ['XXX', 'X.X', 'XXX', '..X', 'XXX']
+};
+// One digit, centred in a 60 by 84 cell.
+const digit = (g) => {
+const list = [];
+if (g == null) return list;
+SMALL[g].forEach((line, r) => {
+for (let i = 0; i < line.length; i++) if (line[i] === 'X') list.push({ x: (18 + i * 8) + 'px', y: (22 + r * 8) + 'px' });
+});
+return list;
+};
+const cell = {};
+for (let i = 0; i < 4; i++) {
+cell['d' + i] = digit(pin[i]);
+// The next empty cell carries the accent; filled cells are solid, later ones faint.
+cell['b' + i] = i === pin.length ? t.cool : (i < pin.length ? t.ink : t.lockLine);
+}
+const type = (g) => () => { if (pin.length < 4) this.setState({ pin: pin + g }); };
+const key = { del: () => this.setState({ pin: pin.slice(0, -1) }) };
+'0123456789'.split('').forEach((g) => { key['k' + g] = type(g); });
+
+return {
+t: t,
+nav: { add: page('AddHeater'), main: page('Main') },
+cell: cell,
+key: key,
+pinLabel: pin.length + ' of 4 digits entered',
+done: pin.length === 4,
+notDone: pin.length < 4
+};
+}
+}
+</script>
+</body>
+</html>

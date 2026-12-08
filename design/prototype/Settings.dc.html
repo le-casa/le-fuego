@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Heater settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@500;700&family=Space+Mono:wght@400;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 54px 20px 0; display: flex; flex-direction: column; gap: 12px; overflow: hidden; background: {{t.base}}; color: {{t.ink}}; font-family: 'League Spartan', system-ui, sans-serif">
+
+<div style="flex: none; height: 44px; display: flex; align-items: center; gap: 8px">
+<a href="{{nav.main}}" aria-label="Back to the heater" style="flex: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: flex-start; color: {{t.ink}}; text-decoration: none">
+<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M10 5l-7 7 7 7"></path></svg>
+</a>
+<h1 style="flex: 1 1 0; min-width: 0; margin: 0; padding-top: 3px; font-size: 22px; line-height: 24px; font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Settings</h1>
+<div style="flex: none; width: 44px; height: 44px"></div>
+</div>
+
+<div style="flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-bottom: 34px">
+
+<div style="flex: none; height: 16px; font-family: 'Space Mono', ui-monospace, monospace; font-size: 11px; line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase; color: {{t.muted}}">This heater</div>
+<div style="flex: none; border-radius: 18px; background: {{t.surface}}; overflow: hidden">
+<button type="button" style="width: 100%; height: 56px; box-sizing: border-box; padding: 0 16px; border: 0; background: none; color: {{t.ink}}; font-family: inherit; text-align: left; display: flex; align-items: center; gap: 12px; cursor: pointer">
+<span style="flex: 1 1 0; min-width: 0; padding-top: 2px; font-size: 17px; line-height: 22px; font-weight: 500">Name</span>
+<span style="flex: none; padding-top: 2px; font-size: 15px; line-height: 20px; font-weight: 500; color: {{t.muted}}">Van heater</span>
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="flex: none; fill: none; stroke: {{t.muted}}; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M6 3l5 5-5 5"></path></svg>
+</button>
+<button type="button" style="width: 100%; height: 56px; box-sizing: border-box; padding: 0 16px; border: 0; border-top: 1px solid {{t.hair}}; background: none; color: {{t.ink}}; font-family: inherit; text-align: left; display: flex; align-items: center; gap: 12px; cursor: pointer">
+<span style="flex: 1 1 0; min-width: 0; padding-top: 2px; font-size: 17px; line-height: 22px; font-weight: 500">PIN</span>
+<span style="flex: none; padding-top: 2px; font-size: 15px; line-height: 20px; font-weight: 500; color: {{t.muted}}">Change</span>
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="flex: none; fill: none; stroke: {{t.muted}}; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M6 3l5 5-5 5"></path></svg>
+</button>
+</div>
+
+<div style="flex: none; height: 16px; margin-top: 12px; font-family: 'Space Mono', ui-monospace, monospace; font-size: 11px; line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase; color: {{t.muted}}">Display</div>
+<div style="flex: none; border-radius: 18px; background: {{t.surface}}; overflow: hidden">
+<div style="height: 56px; box-sizing: border-box; padding: 0 16px; display: flex; align-items: center; gap: 12px">
+<span style="flex: 1 1 0; min-width: 0; padding-top: 2px; font-size: 17px; line-height: 22px; font-weight: 500">Temperature</span>
+<div style="flex: none; height: 40px; box-sizing: border-box; border: 2px solid {{t.ink}}; border-radius: 12px; overflow: hidden; display: flex">
+<button type="button" aria-pressed="{{ unitC.on }}" onClick="{{ unitC.tap }}" style="height: 36px; min-width: 52px; padding: 2px 12px 0; border: 0; background: {{unitC.bg}}; color: {{unitC.ink}}; font-family: inherit; font-size: 15px; line-height: 18px; font-weight: 700; cursor: pointer">°C</button>
+<button type="button" aria-pressed="{{ unitF.on }}" onClick="{{ unitF.tap }}" style="height: 36px; min-width: 52px; padding: 2px 12px 0; border: 0; background: {{unitF.bg}}; color: {{unitF.ink}}; font-family: inherit; font-size: 15px; line-height: 18px; font-weight: 700; cursor: pointer">°F</button>
+</div>
+</div>
+<div style="height: 56px; box-sizing: border-box; padding: 0 16px; border-top: 1px solid {{t.hair}}; display: flex; align-items: center; gap: 12px">
+<span style="flex: 1 1 0; min-width: 0; padding-top: 2px; font-size: 17px; line-height: 22px; font-weight: 500">Appearance</span>
+<div style="flex: none; height: 40px; box-sizing: border-box; border: 2px solid {{t.ink}}; border-radius: 12px; overflow: hidden; display: flex">
+<a href="Settings.dc.html" aria-current="{{ look.lightOn }}" style="height: 36px; min-width: 52px; box-sizing: border-box; padding: 2px 12px 0; background: {{look.lightBg}}; color: {{look.lightInk}}; text-decoration: none; display: flex; align-items: center; justify-content: center; font-size: 15px; line-height: 18px; font-weight: 700">Light</a>
+<a href="SettingsDark.dc.html" aria-current="{{ look.darkOn }}" style="height: 36px; min-width: 52px; box-sizing: border-box; padding: 2px 12px 0; background: {{look.darkBg}}; color: {{look.darkInk}}; text-decoration: none; display: flex; align-items: center; justify-content: center; font-size: 15px; line-height: 18px; font-weight: 700">Dark</a>
+</div>
+</div>
+</div>
+
+<div style="flex: none; height: 16px; margin-top: 12px; font-family: 'Space Mono', ui-monospace, monospace; font-size: 11px; line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase; color: {{t.muted}}">Heating</div>
+<div style="flex: none; border-radius: 18px; background: {{t.surface}}; overflow: hidden">
+<div style="height: 56px; box-sizing: border-box; padding: 0 16px; display: flex; align-items: center; gap: 12px">
+<span style="flex: 1 1 0; min-width: 0; padding-top: 2px; font-size: 17px; line-height: 22px; font-weight: 500">Control</span>
+<div style="flex: none; height: 40px; box-sizing: border-box; border: 2px solid {{t.ink}}; border-radius: 12px; overflow: hidden; display: flex">
+<button type="button" aria-pressed="{{ modeT.on }}" onClick="{{ modeT.tap }}" style="height: 36px; padding: 2px 12px 0; border: 0; background: {{modeT.bg}}; color: {{modeT.ink}}; font-family: inherit; font-size: 15px; line-height: 18px; font-weight: 700; cursor: pointer">Thermostat</button>
+<button type="button" aria-pressed="{{ modeL.on }}" onClick="{{ modeL.tap }}" style="height: 36px; padding: 2px 12px 0; border: 0; background: {{modeL.bg}}; color: {{modeL.ink}}; font-family: inherit; font-size: 15px; line-height: 18px; font-weight: 700; cursor: pointer">Level</button>
+</div>
+</div>
+<div style="height: 56px; box-sizing: border-box; padding: 0 16px; border-top: 1px solid {{t.hair}}; display: flex; align-items: center; gap: 12px">
+<span style="flex: 1 1 0; min-width: 0; padding-top: 2px; font-size: 17px; line-height: 22px; font-weight: 500">High plateau mode</span>
+<button type="button" role="switch" aria-checked="{{ plateau.on }}" aria-label="High plateau mode" onClick="{{ plateau.tap }}" style="flex: none; width: 52px; height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; cursor: pointer">
+<span style="position: relative; display: block; width: 52px; height: 32px; box-sizing: border-box; border: 2px solid {{t.ink}}; border-radius: 16px; background: {{plateau.bg}}; transition: background-color 0.2s ease"><span style="position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: {{plateau.knob}}; transform: translateX({{plateau.x}}); transition: transform 0.2s ease"></span></span>
+</button>
+</div>
+<div style="height: 56px; box-sizing: border-box; padding: 0 16px; border-top: 1px solid {{t.hair}}; display: flex; align-items: center; gap: 12px">
+<span style="flex: 1 1 0; min-width: 0; padding-top: 2px; font-size: 17px; line-height: 22px; font-weight: 500">Auto start and stop</span>
+<button type="button" role="switch" aria-checked="{{ auto.on }}" aria-label="Auto start and stop" onClick="{{ auto.tap }}" style="flex: none; width: 52px; height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; cursor: pointer">
+<span style="position: relative; display: block; width: 52px; height: 32px; box-sizing: border-box; border: 2px solid {{t.ink}}; border-radius: 16px; background: {{auto.bg}}; transition: background-color 0.2s ease"><span style="position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: {{auto.knob}}; transform: translateX({{auto.x}}); transition: transform 0.2s ease"></span></span>
+</button>
+</div>
+<button type="button" style="width: 100%; height: 56px; box-sizing: border-box; padding: 0 16px; border: 0; border-top: 1px solid {{t.hair}}; background: none; color: {{t.ink}}; font-family: inherit; text-align: left; display: flex; align-items: center; gap: 12px; cursor: pointer">
+<span style="flex: 1 1 0; min-width: 0; padding-top: 2px; font-size: 17px; line-height: 22px; font-weight: 500">Temperature offset</span>
+<span style="flex: none; padding-top: 2px; font-size: 15px; line-height: 20px; font-weight: 500; color: {{t.muted}}">{{offsetText}}</span>
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="flex: none; fill: none; stroke: {{t.muted}}; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M6 3l5 5-5 5"></path></svg>
+</button>
+</div>
+
+<div style="flex: none; height: 16px; margin-top: 12px; font-family: 'Space Mono', ui-monospace, monospace; font-size: 11px; line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase; color: {{t.muted}}">Service</div>
+<div style="flex: none; border-radius: 18px; background: {{t.surface}}; overflow: hidden">
+<button type="button" style="width: 100%; height: 56px; box-sizing: border-box; padding: 0 16px; border: 0; background: none; color: {{t.ink}}; font-family: inherit; text-align: left; display: flex; align-items: center; gap: 12px; cursor: pointer">
+<span style="flex: 1 1 0; min-width: 0; padding-top: 2px; font-size: 17px; line-height: 22px; font-weight: 500">Service mode</span>
+<span style="flex: none; padding-top: 2px; font-size: 15px; line-height: 20px; font-weight: 500; color: {{t.muted}}">Locked</span>
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="flex: none; fill: none; stroke: {{t.muted}}; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M6 3l5 5-5 5"></path></svg>
+</button>
+<a href="{{nav.about}}" style="height: 56px; box-sizing: border-box; padding: 0 16px; border-top: 1px solid {{t.hair}}; color: {{t.ink}}; text-decoration: none; display: flex; align-items: center; gap: 12px">
+<span style="flex: 1 1 0; min-width: 0; padding-top: 2px; font-size: 17px; line-height: 22px; font-weight: 500">About and open-source notices</span>
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="flex: none; fill: none; stroke: {{t.muted}}; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M6 3l5 5-5 5"></path></svg>
+</a>
+</div>
+
+<button type="button" style="flex: none; height: 56px; margin-top: 12px; padding: 3px 0 0; border: 0; background: none; color: {{t.fault}}; font-family: inherit; font-size: 17px; line-height: 22px; font-weight: 700; cursor: pointer">Forget this heater</button>
+
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","default":"light","options":["light","dark"],"section":"Appearance"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const dark = ((this.props || {}).theme ?? 'light') === 'dark';
+const t = dark
+? { ink: '#EEF2F4', muted: '#A7B4BC', base: '#10171C', surface: 'rgba(255, 255, 255, 0.07)', hair: 'rgba(238, 242, 244, 0.16)', fault: '#F2958A' }
+: { ink: '#14202A', muted: '#4E5C66', base: '#F4F7F8', surface: 'rgba(255, 255, 255, 0.55)', hair: 'rgba(20, 32, 42, 0.14)', fault: '#B0352A' };
+const page = (name) => name + (dark ? 'Dark' : '') + '.dc.html';
+const st = this.state || {};
+const isF = st.isF ?? false;
+const level = st.level ?? false;
+const plateauOn = st.plateau ?? true;
+const autoOn = st.auto ?? false;
+
+// A segment is filled when chosen.
+const seg = (on, tap) => ({ on: on, tap: tap, bg: on ? t.ink : 'transparent', ink: on ? t.base : t.ink });
+// A switch: filled with the knob to the right when on.
+const sw = (on, tap) => ({ on: on, tap: tap, bg: on ? t.ink : 'transparent', knob: on ? t.base : t.ink, x: on ? '20px' : '0px' });
+
+return {
+t: t,
+nav: { main: page('Main'), about: page('About') },
+unitC: seg(!isF, () => this.setState({ isF: false })),
+unitF: seg(isF, () => this.setState({ isF: true })),
+modeT: seg(!level, () => this.setState({ level: false })),
+modeL: seg(level, () => this.setState({ level: true })),
+look: {
+lightOn: !dark, lightBg: !dark ? t.ink : 'transparent', lightInk: !dark ? t.base : t.ink,
+darkOn: dark, darkBg: dark ? t.ink : 'transparent', darkInk: dark ? t.base : t.ink
+},
+plateau: sw(plateauOn, () => this.setState({ plateau: !plateauOn })),
+auto: sw(autoOn, () => this.setState({ auto: !autoOn })),
+offsetText: isF ? '0 °F' : '0 °C'
+};
+}
+}
+</script>
+</body>
+</html>
