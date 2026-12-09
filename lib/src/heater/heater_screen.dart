@@ -216,8 +216,9 @@ class _HeaterScreenState extends State<HeaterScreen> {
                   const SizedBox(height: 12),
                   SlideControl(
                     tokens: t,
+                    track: look.track(t),
                     engaged: view.engaged,
-                    locked: view.sliderLocked,
+                    locked: view.controlsLocked,
                     fault: look == HeaterLook.fault,
                     fanAvailable: widget.session.capabilities.ventilation,
                     onStartHeating: () =>

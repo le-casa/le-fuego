@@ -38,7 +38,7 @@ body{margin:0}
 </span>
 </button>
 
-<div style="order: 9; position: relative; flex: none; height: 64px; box-sizing: border-box; border: 2px solid {{sl.line}}; border-radius: 18px; background: {{t.surface}}; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; transition: border-color 0.3s ease">
+<div style="order: 9; position: relative; flex: none; height: 64px; box-sizing: border-box; border: 2px solid transparent; border-radius: 18px; background: {{sl.track}}; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; transition: background-color 0.3s ease">
 <div aria-hidden="true" style="position: absolute; left: 0; top: 0; width: 346px; height: 60px; background: {{t.heatTint}}; opacity: {{sl.heatTintO}}; transition: {{sl.fade}}; pointer-events: none"></div>
 <div aria-hidden="true" style="position: absolute; left: 0; top: 0; width: 346px; height: 60px; background: {{t.coolTint}}; opacity: {{sl.fanTintO}}; transition: {{sl.fade}}; pointer-events: none"></div>
 <div aria-hidden="true" style="position: absolute; right: 68px; top: 0; height: 60px; display: flex; align-items: center; gap: 6px; opacity: {{sl.idleO}}; transition: {{sl.fade}}; font-size: 20px; line-height: 24px; font-weight: 700; color: {{t.ink}}; white-space: nowrap; pointer-events: none">
@@ -161,12 +161,12 @@ const flag = (v, d) => v == null ? d : (v === true || v === 'true');
 // Colour tokens. Every screen in the app carries the same two sets.
 const dark = (p.theme ?? 'light') === 'dark';
 const t = dark ? {
-ink: '#EEF2F4', muted: '#A7B4BC', base: '#10171C', surface: 'rgba(255, 255, 255, 0.07)',
+ink: '#EEF2F4', muted: '#A7B4BC', base: '#10171C', surface: 'rgba(255, 255, 255, 0.07)', track: 'rgba(255, 255, 255, 0.07)',
 faint: 'rgba(238, 242, 244, 0.45)', ghost: 'rgba(238, 242, 244, 0.24)', lockLine: 'rgba(238, 242, 244, 0.35)', lockFill: 'rgba(238, 242, 244, 0.14)',
 ok: '#5FCB93', heatBg: '#2B1D0F', heat: '#F0A860', coolBg: '#10232F', cool: '#8CC7E6', faultBg: '#2E1512', fault: '#F2958A',
 onAccent: '#10171C', heatTint: 'rgba(240, 168, 96, 0.22)', coolTint: 'rgba(140, 199, 230, 0.22)'
 } : {
-ink: '#14202A', muted: '#4E5C66', base: '#F4F7F8', surface: 'rgba(255, 255, 255, 0.55)',
+ink: '#14202A', muted: '#4E5C66', base: '#F4F7F8', surface: 'rgba(255, 255, 255, 0.55)', track: 'rgba(20, 32, 42, 0.08)',
 faint: 'rgba(20, 32, 42, 0.45)', ghost: 'rgba(20, 32, 42, 0.22)', lockLine: 'rgba(20, 32, 42, 0.35)', lockFill: 'rgba(20, 32, 42, 0.14)',
 ok: '#1B7548', heatBg: '#FBEAD3', heat: '#9A4A06', coolBg: '#E0EDF3', cool: '#2B6A88', faultBg: '#FBE5E1', fault: '#B0352A',
 onAccent: '#FFFFFF', heatTint: 'rgba(154, 74, 6, 0.22)', coolTint: 'rgba(43, 106, 136, 0.24)'
@@ -451,7 +451,7 @@ if (e.key === back) { e.preventDefault(); settle(w, 0); }
 };
 };
 const sl = {
-line: locked ? t.lockLine : INK,
+track: c.bg === t.base ? t.track : t.surface,
 heatTintO: prog.heat,
 fanTintO: prog.fan,
 idleO: pos === 0 ? clamp(1 - 2 * Math.max(prog.heat, prog.fan), 0, 1) * (locked ? 0.4 : 1) : 0,

@@ -11,6 +11,7 @@ class LeFuegoTokens {
     required this.muted,
     required this.base,
     required this.surface,
+    required this.track,
     required this.faint,
     required this.ghost,
     required this.lockLine,
@@ -37,6 +38,7 @@ class LeFuegoTokens {
     muted: Color(0xFF4E5C66),
     base: Color(0xFFF4F7F8),
     surface: Color.fromRGBO(255, 255, 255, 0.55),
+    track: Color.fromRGBO(20, 32, 42, 0.08),
     faint: Color.fromRGBO(20, 32, 42, 0.45),
     ghost: Color.fromRGBO(20, 32, 42, 0.22),
     lockLine: Color.fromRGBO(20, 32, 42, 0.35),
@@ -59,6 +61,7 @@ class LeFuegoTokens {
     muted: Color(0xFFA7B4BC),
     base: Color(0xFF10171C),
     surface: Color.fromRGBO(255, 255, 255, 0.07),
+    track: Color.fromRGBO(255, 255, 255, 0.07),
     faint: Color.fromRGBO(238, 242, 244, 0.45),
     ghost: Color.fromRGBO(238, 242, 244, 0.24),
     lockLine: Color.fromRGBO(238, 242, 244, 0.35),
@@ -86,8 +89,12 @@ class LeFuegoTokens {
   /// The screen background when nothing is running.
   final Color base;
 
-  /// The slider track.
+  /// Cards, and the slider track over a wash.
   final Color surface;
+
+  /// The slider track on the plain background, where the light surface
+  /// would not show.
+  final Color track;
 
   /// Minor ticks on the tape scale.
   final Color faint;
@@ -95,7 +102,7 @@ class LeFuegoTokens {
   /// Indicator icons that are off, and controls that cannot be used.
   final Color ghost;
 
-  /// The slider's outline while it is locked.
+  /// The outline of a control that cannot be used yet.
   final Color lockLine;
 
   /// A slider handle while it is locked.

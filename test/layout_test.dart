@@ -271,14 +271,14 @@ void main() {
       rectOf(tester, 'setpoint-marker'),
       const Rect.fromLTWH(20 + 350 + 12 - 26, 231 + 227, 26, 4),
     );
-    // The handles: 56 x 52, 4 px inside the 2 px border, 282 px of travel.
+    // The handles: 56 x 52, 6 px inside the track, 282 px of travel.
     expect(
       tester.getRect(find.bySemanticsLabel('Start heating')),
-      const Rect.fromLTWH(20 + 2 + 4, 746 + 2 + 4, 56, 52),
+      const Rect.fromLTWH(20 + 6, 746 + 6, 56, 52),
     );
     expect(
       tester.getRect(find.bySemanticsLabel('Run the fan only')),
-      const Rect.fromLTWH(20 + 2 + 286, 746 + 2 + 4, 56, 52),
+      const Rect.fromLTWH(20 + 6 + 282, 746 + 6, 56, 52),
     );
     expect(SlideControl.travelFor(350), 282);
   });
