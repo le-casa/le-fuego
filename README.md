@@ -13,12 +13,38 @@ both apps use.
 
 ## Status
 
-Design stage. A placeholder Flutter project exists (iOS and Android): one
-screen with the app's name, no heater features yet. To run it:
+The heater screen runs, on a simulated heater. There is no Bluetooth yet:
+the app starts straight on a demo heater from the `aio_cdh_dart` library,
+which goes through starting, heating, cooling down and fan only in a few
+seconds each. To run it:
 
 ```
 flutter pub get
 flutter run
+```
+
+What the screen does today:
+
+- shows the state, the cabin temperature, the setpoint with its scale and
+  the four readings, in light and dark, following the system setting;
+- starts and stops heating and fan only with the two-handle slider;
+- changes the target temperature, the heating level or the fan level
+  with the arrows.
+
+What it does not do yet: the plus and the gear lead nowhere, the four
+indicator icons are always off, and there is no settings screen, so the
+units stay on Celsius.
+
+In a debug build only, a long press on the headline puts the demo heater
+into a fault (each press shows the next of a few sample faults), and a
+long press on the cabin temperature switches between Celsius and
+Fahrenheit. Neither exists in a release build.
+
+`flutter test` runs the tests. To draw the screen in every state at the
+two test phones' sizes, into a folder of pictures:
+
+```
+LEFUEGO_SHOTS_DIR=/some/folder flutter test test/screenshots_test.dart
 ```
 
 What else exists:
@@ -26,7 +52,7 @@ What else exists:
 - `design/prototype/`: the source of the interactive screen prototypes;
 - `docs/decisions.md`: what has been decided about the product and the
   interface, and what is still open;
-- `assets/fonts/`: the 10 Pixel font and its licence;
+- `assets/fonts/`: the fonts and their licences;
 - `NOTICE.md`: third-party credits.
 
 ## Licence

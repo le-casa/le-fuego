@@ -31,3 +31,16 @@ flutter:
       fonts:
         - asset: assets/fonts/10Pixel-Bold.ttf
           weight: 700
+    # League Spartan, SIL Open Font License 1.1
+    # (assets/fonts/OFL-LeagueSpartan.txt). One variable file covers every
+    # weight; the app uses 500 and 700.
+    - family: League Spartan
+      fonts:
+        - asset: assets/fonts/LeagueSpartan-VariableFont_wght.ttf
+    # Space Mono, SIL Open Font License 1.1 (assets/fonts/OFL-SpaceMono.txt).
+    - family: Space Mono
+      fonts:
+        - asset: assets/fonts/SpaceMono-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/SpaceMono-Bold.ttf
+          weight: 700
