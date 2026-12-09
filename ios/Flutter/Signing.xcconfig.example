@@ -1,0 +1,2 @@
+// To sign builds for a real device: copy this file to Signing.xcconfig (git-ignored) and put your Apple team ID below.
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
