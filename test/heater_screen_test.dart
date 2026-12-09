@@ -248,6 +248,14 @@ void main() {
   });
 
   group('setpoint arrows', () {
+    testWidgets('do nothing while the heater cools down', (tester) async {
+      final session = StubSession(sampleState(RunPhase.coolingDown));
+      await pumpHeaterScreen(tester, session);
+      await tester.tap(semantics('Raise'), warnIfMissed: false);
+      await tester.tap(semantics('Lower'), warnIfMissed: false);
+      expect(session.sent, isEmpty);
+    });
+
     testWidgets('temperature mode sends a target temperature', (tester) async {
       final session = StubSession(sampleState(RunPhase.off));
       await pumpHeaterScreen(tester, session);

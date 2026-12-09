@@ -16,6 +16,7 @@ class SlideControl extends StatefulWidget {
   const SlideControl({
     super.key,
     required this.tokens,
+    required this.track,
     required this.engaged,
     required this.locked,
     required this.fault,
@@ -26,6 +27,10 @@ class SlideControl extends StatefulWidget {
   });
 
   final LeFuegoTokens tokens;
+
+  /// The track's fill. The track has no outline, so this is what sets it
+  /// apart from the screen behind it.
+  final Color track;
 
   /// Which handle the heater's state holds at the far end.
   final SliderEngaged engaged;
@@ -52,14 +57,13 @@ class SlideControl extends StatefulWidget {
   static const double releaseAt = 0.25;
 
   static const double height = 64;
-  static const double _border = 2;
   static const double _handleWidth = 56;
   static const double _handleHeight = 52;
-  static const double _inset = 4;
+  static const double _inset = 6;
 
   /// How far a handle travels in a track [trackWidth] wide.
   static double travelFor(double trackWidth) =>
-      trackWidth - 2 * _border - _handleWidth - 2 * _inset;
+      trackWidth - _handleWidth - 2 * _inset;
 
   @override
   State<SlideControl> createState() => _SlideControlState();
@@ -214,7 +218,9 @@ class _SlideControlState extends State<SlideControl>
     final locked = widget.locked;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final inner = constraints.maxWidth - 2 * SlideControl._border;
+        final width = constraints.maxWidth;
+        // What an engaged handle leaves free for the label beside it.
+        final beside = width - SlideControl._handleWidth - SlideControl._inset;
         _travel = SlideControl.travelFor(constraints.maxWidth);
         final label = LeFuegoText.spartan(
           size: 20,
@@ -228,12 +234,8 @@ class _SlideControlState extends State<SlideControl>
           height: SlideControl.height,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            color: t.surface,
+            color: widget.track,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: locked ? t.lockLine : t.ink,
-              width: SlideControl._border,
-            ),
           ),
           child: AnimatedBuilder(
             animation: Listenable.merge([_heat, _fan]),
@@ -267,7 +269,7 @@ class _SlideControlState extends State<SlideControl>
                           ),
                           if (widget.fanAvailable)
                             Positioned(
-                              right: 68,
+                              right: 70,
                               top: 0,
                               bottom: 0,
                               child: Opacity(
@@ -282,7 +284,7 @@ class _SlideControlState extends State<SlideControl>
                               ),
                             ),
                           Positioned(
-                            left: 68,
+                            left: 70,
                             top: 0,
                             bottom: 0,
                             child: Opacity(
@@ -298,7 +300,7 @@ class _SlideControlState extends State<SlideControl>
                           ),
                           Positioned(
                             left: 0,
-                            width: inner - 60,
+                            width: beside,
                             top: 0,
                             bottom: 0,
                             child: Opacity(
@@ -315,8 +317,8 @@ class _SlideControlState extends State<SlideControl>
                             ),
                           ),
                           Positioned(
-                            left: 60,
-                            width: inner - 60,
+                            right: 0,
+                            width: beside,
                             top: 0,
                             bottom: 0,
                             child: Opacity(
@@ -346,7 +348,7 @@ class _SlideControlState extends State<SlideControl>
                     _buildHandle(
                       _Handle.fan,
                       left:
-                          inner -
+                          width -
                           SlideControl._inset -
                           SlideControl._handleWidth -
                           fan * _travel,

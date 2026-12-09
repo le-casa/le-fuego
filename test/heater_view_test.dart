@@ -182,6 +182,19 @@ void main() {
       expect(accent(RunPhase.fault), t.fault);
     });
 
+    test('the slider track is grey on the plain background only', () {
+      for (final t in [LeFuegoTokens.light, LeFuegoTokens.dark]) {
+        for (final p in RunPhase.values) {
+          final look = HeaterLook.of(p);
+          expect(
+            look.track(t),
+            look.background(t) == t.base ? t.track : t.surface,
+            reason: '$p',
+          );
+        }
+      }
+    });
+
     test('the tokens are the prototype\'s, light and dark', () {
       final source = File('design/prototype/Main.dc.html').readAsStringSync();
       final blocks = RegExp(
@@ -217,6 +230,7 @@ void main() {
         'muted': t.muted,
         'base': t.base,
         'surface': t.surface,
+        'track': t.track,
         'faint': t.faint,
         'ghost': t.ghost,
         'lockLine': t.lockLine,
@@ -302,6 +316,19 @@ void main() {
         viewOf(sampleState(RunPhase.ventilating, fanLevel: 1)).step(-1),
         isNull,
       );
+    });
+
+    test('nothing can be stepped while the heater cools down', () {
+      final view = viewOf(sampleState(RunPhase.coolingDown));
+      expect(view.controlsLocked, isTrue);
+      expect(view.setpoint, 21);
+      expect(view.canStep, isFalse);
+      expect(view.step(1), isNull);
+      expect(view.step(-1), isNull);
+      for (final p in RunPhase.values) {
+        if (p == RunPhase.coolingDown) continue;
+        expect(viewOf(sampleState(p)).controlsLocked, isFalse, reason: '$p');
+      }
     });
 
     test('an unknown setpoint cannot be stepped', () {

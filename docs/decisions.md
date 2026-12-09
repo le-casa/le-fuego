@@ -40,7 +40,9 @@ decision was made.
 - **Slider:** two handles in one track. The flame handle rests at the
   left and slides right to start heating; the fan handle rests at the
   right and slides left for air only. Sliding a handle back to its own
-  end stops it.
+  end stops it. The track has no outline: over a wash it is the light
+  surface, and on the plain background (off) it is a grey of its own, so
+  it still stands apart in light mode.
 - **Numbers:** one dot grid, 8 px pitch with 7 px dots. Large digits are
   the 10 Pixel Bold patterns; small digits are three by five with strokes
   one dot wide.
@@ -52,6 +54,8 @@ decision was made.
   unchecked.
 - **Not connected:** dashes for the reading and the setpoint, grey
   arrows, slider locked.
+- **Cooling down:** the slider is locked and the arrows are grey until
+  the heater has finished, as in the maker's app.
 - **Colours:** a wash behind the whole screen per state (amber heating,
   blue cooling and fan, red fault), in light and dark.
 

@@ -53,6 +53,10 @@ enum HeaterLook {
     HeaterLook.fault => t.faultBg,
   };
 
+  /// The slider track's fill. It has no outline: over a wash the surface
+  /// sets it apart, and on the plain background it takes a grey of its own.
+  Color track(LeFuegoTokens t) => this == HeaterLook.off ? t.track : t.surface;
+
   /// The colour of the headline and the setpoint marker.
   Color accent(LeFuegoTokens t) => switch (this) {
     HeaterLook.off => t.ink,
@@ -282,17 +286,19 @@ class HeaterView {
         : '$label $v';
   }
 
-  /// Whether the arrows do anything: the value is known and the heater
-  /// says what range it accepts.
-  bool get canStep => switch (setpointKind) {
-    SetpointKind.fanLevel =>
-      state.fanLevel != null && capabilities.fanLevelRange != null,
-    SetpointKind.level =>
-      state.heatingLevel != null && capabilities.levelRange != null,
-    SetpointKind.temperature =>
-      state.targetTemperature != null &&
-          capabilities.targetTemperatureRange != null,
-  };
+  /// Whether the arrows do anything: the controls are not locked, the
+  /// value is known and the heater says what range it accepts.
+  bool get canStep =>
+      !controlsLocked &&
+      switch (setpointKind) {
+        SetpointKind.fanLevel =>
+          state.fanLevel != null && capabilities.fanLevelRange != null,
+        SetpointKind.level =>
+          state.heatingLevel != null && capabilities.levelRange != null,
+        SetpointKind.temperature =>
+          state.targetTemperature != null &&
+              capabilities.targetTemperatureRange != null,
+      };
 
   /// The command that moves the setpoint one step up ([delta] 1) or down
   /// ([delta] -1), or null when it is already at that end of its range.
@@ -416,8 +422,10 @@ class HeaterView {
     HeaterLook.fault => SliderEngaged.none,
   };
 
-  /// The slider is locked and greyed while the heater cools down.
-  bool get sliderLocked => look == HeaterLook.cooling;
+  /// While the heater cools down nothing can be changed: the slider is
+  /// locked and greyed, and the arrows are grey and do nothing. The
+  /// maker's app holds its controls the same way.
+  bool get controlsLocked => look == HeaterLook.cooling;
 }
 
 String _thousands(int value) {
