@@ -35,10 +35,17 @@ What it does not do yet: the plus and the gear lead nowhere, the four
 indicator icons are always off, and there is no settings screen, so the
 units stay on Celsius.
 
-In a debug build only, a long press on the headline puts the demo heater
+Two developer gestures: a long press on the headline puts the demo heater
 into a fault (each press shows the next of a few sample faults), and a
 long press on the cabin temperature switches between Celsius and
-Fahrenheit. Neither exists in a release build.
+Fahrenheit. They exist in a debug build, and in any build made with the
+developer flag, so a release-mode test build on a phone can have them:
+
+```
+flutter build ios --release --dart-define=LEFUEGO_DEV=true
+```
+
+A plain release build has neither.
 
 `flutter test` runs the tests. To draw the screen in every state at the
 two test phones' sizes, into a folder of pictures:

@@ -1,11 +1,11 @@
 import 'dart:async';
 
 import 'package:aio_cdh_dart/aio_cdh_dart.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../debug/dev_gestures.dart';
 import '../theme/tokens.dart';
 import 'dot_matrix.dart';
 import 'heater_icons.dart';
@@ -27,6 +27,7 @@ class HeaterScreen extends StatefulWidget {
     required this.unit,
     this.demo = false,
     this.now = DateTime.now,
+    this.devGestures = devGesturesEnabled,
     this.onDebugFault,
     this.onDebugToggleUnit,
   });
@@ -43,10 +44,17 @@ class HeaterScreen extends StatefulWidget {
   /// The clock the run time is counted on.
   final DateTime Function() now;
 
-  /// Debug builds only: called on a long press on the headline.
+  /// Whether the two developer gestures below are live. They exist only
+  /// where [devGesturesEnabled] is true (a debug build, or a build made
+  /// with `--dart-define=LEFUEGO_DEV=true`); this cannot add them to a
+  /// build that left them out. Tests set it to false to see the screen as
+  /// a plain release build has it.
+  final bool devGestures;
+
+  /// Developer gesture: called on a long press on the headline.
   final VoidCallback? onDebugFault;
 
-  /// Debug builds only: called on a long press on the cabin reading.
+  /// Developer gesture: called on a long press on the cabin reading.
   final VoidCallback? onDebugToggleUnit;
 
   @override
@@ -181,7 +189,9 @@ class _HeaterScreenState extends State<HeaterScreen> {
                       tokens: t,
                       accent: accent,
                       view: view,
-                      onLongPress: kDebugMode ? widget.onDebugFault : null,
+                      onLongPress: devGesturesEnabled && widget.devGestures
+                          ? widget.onDebugFault
+                          : null,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -193,7 +203,7 @@ class _HeaterScreenState extends State<HeaterScreen> {
                       view: view,
                       onRaise: () => step(1),
                       onLower: () => step(-1),
-                      onLongPressCabin: kDebugMode
+                      onLongPressCabin: devGesturesEnabled && widget.devGestures
                           ? widget.onDebugToggleUnit
                           : null,
                     ),
@@ -392,7 +402,7 @@ class _Status extends StatelessWidget {
       ),
     );
     final onLongPress = this.onLongPress;
-    if (kDebugMode && onLongPress != null) {
+    if (onLongPress != null) {
       headline = GestureDetector(
         behavior: HitTestBehavior.opaque,
         onLongPress: onLongPress,
@@ -515,7 +525,7 @@ class _CabinZone extends StatelessWidget {
           ),
         );
         final onLongPressCabin = this.onLongPressCabin;
-        if (kDebugMode && onLongPressCabin != null) {
+        if (onLongPressCabin != null) {
           reading = GestureDetector(
             behavior: HitTestBehavior.opaque,
             onLongPress: onLongPressCabin,

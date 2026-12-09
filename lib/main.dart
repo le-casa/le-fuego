@@ -1,8 +1,8 @@
 import 'package:aio_cdh_dart/aio_cdh_dart.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'src/debug/dev_gestures.dart';
 import 'src/debug/sample_faults.dart';
 import 'src/heater/heater_screen.dart';
 import 'src/heater/heater_view.dart';
@@ -77,10 +77,10 @@ class _LeFuegoAppState extends State<LeFuegoApp> {
         session: _heater,
         unit: _unit,
         demo: true,
-        // Debug builds only. In a release build both are null and the code
-        // behind them is dropped.
-        onDebugFault: kDebugMode ? _debugInjectFault : null,
-        onDebugToggleUnit: kDebugMode ? _debugToggleUnit : null,
+        // Debug builds and LEFUEGO_DEV builds only. In a plain release
+        // build both are null and the code behind them is dropped.
+        onDebugFault: devGesturesEnabled ? _debugInjectFault : null,
+        onDebugToggleUnit: devGesturesEnabled ? _debugToggleUnit : null,
       ),
     );
   }

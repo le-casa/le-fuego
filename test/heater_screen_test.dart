@@ -1,6 +1,7 @@
 import 'package:aio_cdh_dart/aio_cdh_dart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lefuego/src/debug/dev_gestures.dart';
 import 'package:lefuego/src/heater/dot_matrix.dart';
 import 'package:lefuego/src/heater/heater_view.dart';
 import 'package:lefuego/src/heater/slide_control.dart';
@@ -542,10 +543,15 @@ void main() {
     });
   });
 
-  group('debug fault trigger', () {
-    testWidgets('a long press on the headline calls it, in debug builds', (
-      tester,
-    ) async {
+  group('developer gestures', () {
+    test('exist in a debug build, which is what the tests run as', () {
+      // The other way in is --dart-define=LEFUEGO_DEV=true; the gate is
+      // one or the other.
+      expect(devGesturesEnabled, isTrue);
+      expect(devFlag, const bool.fromEnvironment('LEFUEGO_DEV'));
+    });
+
+    testWidgets('a long press on the headline injects a fault', (tester) async {
       final heater = FakeHeater();
       await pumpHeaterScreen(
         tester,
@@ -563,12 +569,47 @@ void main() {
       expect(heater.state.phase, RunPhase.selfTest);
     });
 
+    testWidgets('a long press on the cabin reading asks for the other unit', (
+      tester,
+    ) async {
+      var toggles = 0;
+      await pumpHeaterScreen(
+        tester,
+        StubSession(sampleState(RunPhase.off)),
+        onDebugToggleUnit: () => toggles++,
+      );
+      await tester.longPress(find.byKey(const ValueKey('cabin-reading')));
+      await tester.pump();
+      expect(toggles, 1);
+    });
+
     testWidgets('with no callback a long press does nothing', (tester) async {
       final heater = FakeHeater();
       await pumpHeaterScreen(tester, heater);
       await tester.longPress(find.text('Off'));
+      await tester.longPress(find.byKey(const ValueKey('cabin-reading')));
       await tester.pump();
       expect(heater.state.phase, RunPhase.off);
+    });
+
+    testWidgets('switched off, as in a plain release build, neither is there', (
+      tester,
+    ) async {
+      final heater = FakeHeater();
+      var toggles = 0;
+      await pumpHeaterScreen(
+        tester,
+        heater,
+        devGestures: false,
+        onDebugFault: () => heater.injectFault(flameOut),
+        onDebugToggleUnit: () => toggles++,
+      );
+      await tester.longPress(find.text('Off'));
+      await tester.longPress(find.byKey(const ValueKey('cabin-reading')));
+      await tester.pump();
+      expect(heater.state.phase, RunPhase.off);
+      expect(find.text('Off'), findsOneWidget);
+      expect(toggles, 0);
     });
   });
 }

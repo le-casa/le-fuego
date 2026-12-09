@@ -5,6 +5,7 @@ import 'package:aio_cdh_dart/aio_cdh_dart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lefuego/src/debug/dev_gestures.dart';
 import 'package:lefuego/src/heater/heater_screen.dart';
 import 'package:lefuego/src/heater/heater_view.dart';
 
@@ -130,6 +131,7 @@ Future<void> pumpHeaterScreen(
   Brightness brightness = Brightness.light,
   TemperatureUnit unit = TemperatureUnit.celsius,
   DateTime Function()? now,
+  bool devGestures = devGesturesEnabled,
   VoidCallback? onDebugFault,
   VoidCallback? onDebugToggleUnit,
   Key? boundaryKey,
@@ -157,6 +159,7 @@ Future<void> pumpHeaterScreen(
             unit: unit,
             demo: true,
             now: now ?? DateTime.now,
+            devGestures: devGestures,
             onDebugFault: onDebugFault,
             onDebugToggleUnit: onDebugToggleUnit,
           ),

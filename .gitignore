@@ -46,3 +46,7 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Local signing override; holds an Apple team ID, so it stays out of git.
+# See ios/Flutter/Signing.xcconfig.example.
+/ios/Flutter/Signing.xcconfig
