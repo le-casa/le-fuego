@@ -13,7 +13,15 @@ both apps use.
 
 ## Status
 
-Design stage. There is no Flutter project here yet. What exists:
+Design stage. A placeholder Flutter project exists (iOS and Android): one
+screen with the app's name, no heater features yet. To run it:
+
+```
+flutter pub get
+flutter run
+```
+
+What else exists:
 
 - `design/prototype/`: the source of the interactive screen prototypes;
 - `docs/decisions.md`: what has been decided about the product and the
