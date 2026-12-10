@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:aio_cdh_dart/aio_cdh_dart.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
+import '../bluetooth/heater_driver.dart';
 import '../debug/dev_gestures.dart';
 import '../theme/system_bars.dart';
 import '../theme/tokens.dart';
@@ -17,20 +19,66 @@ import 'tape_scale.dart';
 /// What is at the other end of a heater screen. The line under the
 /// heater's name says which, so a simulated heater is never taken for a
 /// real one.
-enum HeaterLink {
-  /// A real heater over Bluetooth.
-  real('Connected'),
+enum HeaterSource {
+  /// A real heater over Bluetooth. Its line follows the link.
+  real,
 
   /// The demo heater every build has.
-  demo('Demo heater'),
+  demo,
 
   /// A simulated heater from the developer scanner.
-  simulated('Simulated heater');
+  simulated;
 
-  const HeaterLink(this.label);
+  /// The line under the heater's name, for a session whose link is [link].
+  String label(HeaterLink link) => switch (this) {
+    HeaterSource.demo => 'Demo heater',
+    HeaterSource.simulated => 'Simulated heater',
+    HeaterSource.real => switch (link) {
+      HeaterLink.connected => 'Connected',
+      HeaterLink.connecting => 'Connecting',
+      HeaterLink.lost => 'Not connected',
+    },
+  };
 
-  /// The line under the heater's name.
-  final String label;
+  /// The dot beside [label]: green for a real heater that is connected,
+  /// faint for one that is not, and the cool colour for a made-up one.
+  Color dot(LeFuegoTokens t, HeaterLink link) => switch (this) {
+    HeaterSource.demo || HeaterSource.simulated => t.cool,
+    HeaterSource.real => link == HeaterLink.connected ? t.ok : t.ghost,
+  };
+}
+
+/// A few words shown in place of the status sentence after a command did
+/// not go through: a bold opening and what it means.
+typedef CommandNotice = ({String lead, String text});
+
+/// What to say when [command] ended in [error]. Short and plain, and never
+/// more certain than the app can be: a command the library turned down was
+/// not sent, and one that failed on the way may or may not have arrived.
+CommandNotice commandNotice(HeaterCommand command, Object error) {
+  if (error is CommandRejectedException) {
+    return (
+      lead: 'Not sent.',
+      text: switch (error.reason) {
+        CommandRejection.unsupported => 'This heater cannot do that.',
+        CommandRejection.outOfRange =>
+          'That is outside what this heater accepts.',
+        CommandRejection.notAllowedNow =>
+          'The heater cannot do that in the state it is in.',
+      },
+    );
+  }
+  if (error is HeaterLinkException) {
+    return (lead: 'Not sent.', text: 'The heater is not connected.');
+  }
+  return (
+    lead: 'Not confirmed.',
+    text: command is StopHeater
+        ? 'Stop may not have reached the heater. If it keeps running, use '
+              'its own controller.'
+        : 'That may not have reached the heater. Check what it shows '
+              'before trying again.',
+  );
 }
 
 /// The main screen for one heater.
@@ -45,7 +93,10 @@ class HeaterScreen extends StatefulWidget {
     required this.session,
     required this.unit,
     this.name,
-    this.link = HeaterLink.real,
+    this.source = HeaterSource.real,
+    this.problem,
+    this.heaterUnit,
+    this.errorMeanings = ErrorMeanings.established,
     this.several = false,
     this.onLead,
     this.onSettings,
@@ -66,7 +117,17 @@ class HeaterScreen extends StatefulWidget {
   final String? name;
 
   /// What [session] is: a real heater, the demo heater or a simulated one.
-  final HeaterLink link;
+  final HeaterSource source;
+
+  /// Why a real heater is not connected, as its session says.
+  final ValueListenable<LinkProblem?>? problem;
+
+  /// The unit the heater itself counts its target in, asked each time the
+  /// screen is drawn. Null when nothing says.
+  final TemperatureUnit? Function()? heaterUnit;
+
+  /// How sure the wording of a fault can be for this heater.
+  final ErrorMeanings errorMeanings;
 
   /// Whether two or more heaters are saved. The header then leads with a
   /// back chevron to the list of them, instead of a plus.
@@ -109,7 +170,17 @@ class _HeaterScreenState extends State<HeaterScreen> {
   late HeaterState _state;
   late RunClock _clock;
   StreamSubscription<HeaterState>? _changes;
+  StreamSubscription<HeaterLink>? _links;
+  ValueListenable<LinkProblem?>? _problem;
   Timer? _refresh;
+
+  /// What to say about the last command that did not go through, for a
+  /// few seconds.
+  CommandNotice? _notice;
+  Timer? _noticeTimer;
+
+  /// How long a notice stays.
+  static const Duration _noticeFor = Duration(seconds: 6);
 
   @override
   void initState() {
@@ -121,7 +192,8 @@ class _HeaterScreenState extends State<HeaterScreen> {
   void didUpdateWidget(HeaterScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.session, widget.session) ||
-        !identical(oldWidget.clock, widget.clock)) {
+        !identical(oldWidget.clock, widget.clock) ||
+        !identical(oldWidget.problem, widget.problem)) {
       _detach();
       _attach();
     }
@@ -142,20 +214,35 @@ class _HeaterScreenState extends State<HeaterScreen> {
       _syncRefresh();
       setState(() => _state = next);
     });
+    _links = session.linkChanges.listen((_) {
+      _syncRefresh();
+      setState(() => _state = session.state);
+    });
+    _problem = widget.problem?..addListener(_redraw);
     _syncRefresh();
   }
 
   void _detach() {
     _changes?.cancel();
     _changes = null;
+    _links?.cancel();
+    _links = null;
+    _problem?.removeListener(_redraw);
+    _problem = null;
     _refresh?.cancel();
     _refresh = null;
+    _noticeTimer?.cancel();
+    _noticeTimer = null;
+  }
+
+  void _redraw() {
+    if (mounted) setState(() {});
   }
 
   /// While the run time is counting, redraw once a second so the minutes
   /// turn over on time.
   void _syncRefresh() {
-    if (_clock.counting) {
+    if (_clock.counting && widget.session.link == HeaterLink.connected) {
       _refresh ??= Timer.periodic(const Duration(seconds: 1), (_) {
         if (mounted) setState(() {});
       });
@@ -165,24 +252,46 @@ class _HeaterScreenState extends State<HeaterScreen> {
     }
   }
 
+  /// Sends [command] once, because the person holding the phone asked for
+  /// it just now. It is never sent again from here: if it did not go
+  /// through, the screen says so and the person decides what to do.
+  ///
+  /// The screen shows the heater's own state throughout, so there is
+  /// nothing to undo when a command fails.
   Future<void> _send(HeaterCommand command) async {
     try {
       await widget.session.send(command);
-    } on CommandRejectedException catch (e) {
-      // The heater said no. The screen keeps showing the heater's own
-      // state, so there is nothing to undo.
-      debugPrint('$e');
+      _showNotice(null);
+    } on Object catch (e) {
+      debugPrint('$command: $e');
+      _showNotice(commandNotice(command, e));
+    }
+  }
+
+  void _showNotice(CommandNotice? notice) {
+    _noticeTimer?.cancel();
+    _noticeTimer = null;
+    if (!mounted) return;
+    if (notice == null && _notice == null) return;
+    setState(() => _notice = notice);
+    if (notice != null) {
+      _noticeTimer = Timer(_noticeFor, () => _showNotice(null));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final t = LeFuegoTokens.of(MediaQuery.platformBrightnessOf(context));
+    final link = widget.session.link;
     final view = HeaterView(
       state: _state,
       capabilities: widget.session.capabilities,
       unit: widget.unit,
       runTime: _clock.elapsed,
+      link: link,
+      problem: widget.problem?.value,
+      heaterUnit: widget.heaterUnit?.call(),
+      errorMeanings: widget.errorMeanings,
     );
     final look = view.look;
     final accent = look.accent(t);
@@ -215,7 +324,8 @@ class _HeaterScreenState extends State<HeaterScreen> {
                       tokens: t,
                       name:
                           widget.name ?? widget.session.description.displayName,
-                      link: widget.link,
+                      connection: widget.source.label(link),
+                      dot: widget.source.dot(t, link),
                       several: widget.several,
                       onLead: widget.onLead,
                       onSettings: widget.onSettings,
@@ -228,6 +338,13 @@ class _HeaterScreenState extends State<HeaterScreen> {
                       tokens: t,
                       accent: accent,
                       view: view,
+                      notice: _notice,
+                      // A real heater can always be told to stop while its
+                      // link is up, whatever the rest of the screen allows.
+                      onStop:
+                          widget.source == HeaterSource.real && view.connected
+                          ? () => unawaited(_send(const StopHeater()))
+                          : null,
                       onLongPress: devGesturesEnabled && widget.devGestures
                           ? widget.onDebugFault
                           : null,
@@ -282,7 +399,8 @@ class _Header extends StatelessWidget {
   const _Header({
     required this.tokens,
     required this.name,
-    required this.link,
+    required this.connection,
+    required this.dot,
     required this.several,
     required this.onLead,
     required this.onSettings,
@@ -290,7 +408,10 @@ class _Header extends StatelessWidget {
 
   final LeFuegoTokens tokens;
   final String name;
-  final HeaterLink link;
+
+  /// The line under the name, and the colour of the dot beside it.
+  final String connection;
+  final Color dot;
   final bool several;
   final VoidCallback? onLead;
   final VoidCallback? onSettings;
@@ -298,7 +419,6 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = tokens;
-    final connection = link.label;
     return SizedBox(
       height: 44,
       child: Row(
@@ -341,7 +461,7 @@ class _Header extends StatelessWidget {
                       height: 8,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: link == HeaterLink.real ? t.ok : t.cool,
+                        color: dot,
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -418,17 +538,26 @@ class _HeaderIcon extends StatelessWidget {
 }
 
 /// The headline and a sentence of up to three lines, in a fixed 109 px.
+/// For a real heater that is connected, a Stop key shares the headline's
+/// row. After a command that did not go through, the sentence gives way to
+/// a few words about it for a moment.
 class _Status extends StatelessWidget {
   const _Status({
     required this.tokens,
     required this.accent,
     required this.view,
+    required this.notice,
+    required this.onStop,
     required this.onLongPress,
   });
 
   final LeFuegoTokens tokens;
   final Color accent;
   final HeaterView view;
+  final CommandNotice? notice;
+
+  /// Called by the Stop key. Without it there is no key.
+  final VoidCallback? onStop;
   final VoidCallback? onLongPress;
 
   @override
@@ -439,7 +568,10 @@ class _Status extends StatelessWidget {
       lineHeight: 21,
       color: t.muted,
     );
-    final lead = view.sentenceLead;
+    final notice = this.notice;
+    final lead = notice?.lead ?? view.sentenceLead;
+    final body = notice?.text ?? view.sentence;
+    final onStop = this.onStop;
     Widget headline = SizedBox(
       height: 44,
       child: Align(
@@ -477,7 +609,16 @@ class _Status extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            headline,
+            if (onStop == null)
+              headline
+            else
+              Row(
+                children: [
+                  Expanded(child: headline),
+                  const SizedBox(width: 8),
+                  _StopKey(tokens: t, onPressed: onStop),
+                ],
+              ),
             const SizedBox(height: 2),
             SizedBox(
               height: 63,
@@ -494,16 +635,77 @@ class _Status extends StatelessWidget {
                           bold: true,
                         ),
                       ),
-                    TextSpan(text: view.sentence),
+                    TextSpan(text: body),
                   ],
                 ),
                 key: const ValueKey('status-sentence'),
-                style: sentence,
+                // A notice is set in the ink colour, so it is seen to be
+                // something else than the usual sentence.
+                style: notice == null
+                    ? sentence
+                    : sentence.copyWith(color: t.ink),
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The Stop key of a real heater: 44 px tall, in the fault colour, always
+/// there while the link is up. It sends one stop per press.
+class _StopKey extends StatelessWidget {
+  const _StopKey({required this.tokens, required this.onPressed});
+
+  final LeFuegoTokens tokens;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tokens;
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: true,
+      label: 'Stop the heater',
+      onTap: onPressed,
+      child: GestureDetector(
+        key: const ValueKey('stop-key'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onPressed,
+        excludeFromSemantics: true,
+        child: SizedBox(
+          width: 76,
+          height: 44,
+          child: Center(
+            child: Container(
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: t.fault,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: ExcludeSemantics(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(
+                    'Stop',
+                    maxLines: 1,
+                    softWrap: false,
+                    style: LeFuegoText.spartan(
+                      size: 20,
+                      lineHeight: 24,
+                      color: t.onAccent,
+                      bold: true,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

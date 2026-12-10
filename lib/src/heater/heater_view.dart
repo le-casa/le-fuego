@@ -1,6 +1,7 @@
 import 'package:aio_cdh_dart/aio_cdh_dart.dart';
 import 'package:flutter/widgets.dart';
 
+import '../bluetooth/heater_driver.dart';
 import '../theme/tokens.dart';
 import 'error_copy.dart';
 
@@ -19,6 +20,12 @@ enum TemperatureUnit {
   int show(double celsius) => switch (this) {
     TemperatureUnit.celsius => celsius.round(),
     TemperatureUnit.fahrenheit => (celsius * 9 / 5 + 32).round(),
+  };
+
+  /// [degrees] of this unit in degrees Celsius.
+  double toCelsius(num degrees) => switch (this) {
+    TemperatureUnit.celsius => degrees.toDouble(),
+    TemperatureUnit.fahrenheit => (degrees - 32) * 5 / 9,
   };
 }
 
@@ -139,27 +146,58 @@ class TapeSpec {
 /// One of the four readings under the cabin zone.
 typedef Reading = ({String label, String value, String spoken});
 
-/// Everything the heater screen shows, worked out from one [HeaterState].
+/// Everything the heater screen shows, worked out from one [HeaterState]
+/// and how the session stands with its heater.
 ///
 /// No widgets here, so the wording and the numbers can be tested alone.
 @immutable
 class HeaterView {
   const HeaterView({
-    required this.state,
+    required HeaterState state,
     required this.capabilities,
     required this.unit,
-    this.runTime = Duration.zero,
-  });
+    this._runTime = Duration.zero,
+    this.link = HeaterLink.connected,
+    this.problem,
+    this.heaterUnit,
+    this.errorMeanings = ErrorMeanings.established,
+  }) : _last = state;
 
-  final HeaterState state;
+  /// The session's last reading, current or not.
+  final HeaterState _last;
   final HeaterCapabilities capabilities;
   final TemperatureUnit unit;
+  final Duration? _runTime;
+
+  /// How the session stands with its heater. Anything but connected and
+  /// the screen shows no reading at all: what the session still holds is
+  /// old, and an old reading looks just like a current one.
+  final HeaterLink link;
+
+  /// Why the heater is not connected, when the session says.
+  final LinkProblem? problem;
+
+  /// The unit the heater itself counts its target in, when its driver
+  /// says. A step then always moves the heater's own number, whichever
+  /// unit the app shows.
+  final TemperatureUnit? heaterUnit;
+
+  /// How sure the wording of a fault can be for this heater.
+  final ErrorMeanings errorMeanings;
+
+  bool get connected => link == HeaterLink.connected;
+
+  /// What the screen draws from: the reading while connected, and nothing
+  /// at all otherwise.
+  HeaterState get state =>
+      connected ? _last : const HeaterState(phase: RunPhase.unknown);
 
   /// How long the heater has been running, counted by the app. Null when
-  /// the app did not see the run start.
-  final Duration? runTime;
+  /// the app did not see the run start, or the heater is not connected.
+  Duration? get runTime => connected ? _runTime : null;
 
-  HeaterLook get look => HeaterLook.of(state.phase);
+  HeaterLook get look =>
+      connected ? HeaterLook.of(state.phase) : HeaterLook.off;
 
   bool get _fanOnly => state.phase == RunPhase.ventilating;
 
@@ -171,9 +209,17 @@ class HeaterView {
 
   // Status ---------------------------------------------------------------
 
-  /// The headline: a word or two for the run phase, or "Error NN".
-  String get headline => switch (state.phase) {
-    RunPhase.off || RunPhase.standby => 'Off',
+  /// The headline: a word or two for the run phase, "Error NN", or how the
+  /// link stands when there is no reading.
+  String get headline => switch (link) {
+    HeaterLink.connecting => 'Connecting',
+    HeaterLink.lost => 'Not connected',
+    HeaterLink.connected => _phaseHeadline,
+  };
+
+  String get _phaseHeadline => switch (state.phase) {
+    RunPhase.off => 'Off',
+    RunPhase.standby => 'Standby',
     RunPhase.selfTest => 'Starting',
     RunPhase.igniting => 'Igniting',
     RunPhase.running => 'Heating',
@@ -192,16 +238,60 @@ class HeaterView {
   /// The bold opening of the sentence: the error's name on a fault, empty
   /// otherwise.
   String get sentenceLead {
-    if (state.phase != RunPhase.fault) return '';
-    return errorCopyFor(state.error?.category ?? HeaterErrorCategory.unknown)
-        .name;
+    if (!connected || state.phase != RunPhase.fault) return '';
+    return _errorCopy.name;
+  }
+
+  /// A heater whose codes are not established gets wording that says so.
+  ErrorCopy get _errorCopy => switch (errorMeanings) {
+    ErrorMeanings.established => errorCopyFor(
+      state.error?.category ?? HeaterErrorCategory.unknown,
+    ),
+    ErrorMeanings.unconfirmed => unconfirmedErrorCopy(state.error),
+  };
+
+  /// What to say while there is no reading. The heater is out of reach,
+  /// not stopped, and the sentence must not suggest otherwise.
+  String get _linkSentence {
+    if (link == HeaterLink.connecting) {
+      return 'Looking for the heater. It carries on as it was, so use its '
+          'own controller if you need to stop it now.';
+    }
+    return switch (problem) {
+      LinkProblem.bluetoothOff =>
+        'Bluetooth is off on this phone. Switch it on to reach the heater, '
+            'or use the heater’s own controller.',
+      LinkProblem.bluetoothDenied =>
+        'Le’Fuego is not allowed to use Bluetooth. Allow it in the '
+            'phone’s settings, or use the heater’s own controller.',
+      LinkProblem.bluetoothUnavailable =>
+        'This phone’s Bluetooth is not answering. Until it does, use the '
+            'heater’s own controller.',
+      LinkProblem.pinRefused =>
+        'The heater refused the PIN. Set the one from the heater’s own '
+            'controller in Settings, under PIN.',
+      LinkProblem.notAHeater =>
+        'This device does not answer like a heater this version knows. Use '
+            'the heater’s own controller.',
+      LinkProblem.notFound ||
+      LinkProblem.connectFailed ||
+      LinkProblem.noAnswer ||
+      LinkProblem.lost ||
+      null =>
+        'Can’t reach the heater. It carries on as it was, so use its own '
+            'controller if you need to stop it.',
+    };
   }
 
   /// The sentence under the headline. On a fault it follows [sentenceLead].
   String get sentence {
+    if (!connected) return _linkSentence;
     switch (state.phase) {
-      case RunPhase.off || RunPhase.standby:
+      case RunPhase.off:
         return 'Slide the flame right for heat, or the fan left for air only.';
+      case RunPhase.standby:
+        return 'The thermostat is holding the heater off. It can start again '
+            'by itself when the cabin cools.';
       case RunPhase.selfTest:
         return 'The glow plug is warming. Heat in a few minutes.';
       case RunPhase.igniting:
@@ -224,9 +314,7 @@ class HeaterView {
       case RunPhase.unknown:
         return 'The heater reports a state this app does not know.';
       case RunPhase.fault:
-        return errorCopyFor(
-          state.error?.category ?? HeaterErrorCategory.unknown,
-        ).advice;
+        return _errorCopy.advice;
     }
   }
 
@@ -246,7 +334,7 @@ class HeaterView {
 
   /// The state in a few words, for the heater's card in the list.
   String get summary {
-    if (state.phase != RunPhase.running) return headline;
+    if (!connected || state.phase != RunPhase.running) return headline;
     if (_mode == HeatingMode.level) {
       final level = state.heatingLevel;
       return level == null ? 'Heating' : 'Heating at level $level';
@@ -301,25 +389,43 @@ class HeaterView {
         : '$label $v';
   }
 
-  /// Whether the arrows do anything: the controls are not locked, the
-  /// value is known and the heater says what range it accepts.
+  /// Whether the arrows do anything, so that a tap on them is never
+  /// something the heater then turns down: the controls are not locked,
+  /// the value is known, the heater says what range it accepts, and for a
+  /// heating setpoint the heater reports being in the mode that setpoint
+  /// belongs to. A heater that cannot be told a fan level has no fan level
+  /// range, and its arrows stay grey in fan only.
   bool get canStep =>
       !controlsLocked &&
       switch (setpointKind) {
         SetpointKind.fanLevel =>
           state.fanLevel != null && capabilities.fanLevelRange != null,
         SetpointKind.level =>
-          state.heatingLevel != null && capabilities.levelRange != null,
+          state.heatingMode == HeatingMode.level &&
+              state.heatingLevel != null &&
+              capabilities.levelRange != null,
         SetpointKind.temperature =>
-          state.targetTemperature != null &&
+          state.heatingMode == HeatingMode.temperature &&
+              state.targetTemperature != null &&
               capabilities.targetTemperatureRange != null,
       };
+
+  /// Whether the heater can be switched between thermostat and level
+  /// control now: it has both, is connected, and reports which one it is
+  /// in.
+  bool get canChangeMode =>
+      connected &&
+      capabilities.heatingModes.length == 2 &&
+      state.heatingMode != null;
 
   /// The command that moves the setpoint one step up ([delta] 1) or down
   /// ([delta] -1), or null when it is already at that end of its range.
   ///
   /// A temperature steps by one whole degree of [unit], and is sent in
-  /// Celsius, held inside the heater's range.
+  /// Celsius, held inside the heater's range. When the heater counts in
+  /// the other unit ([heaterUnit]) and one shown degree would round back
+  /// to the number the heater already has, the step is one of the heater's
+  /// own degrees instead, so an arrow never does nothing.
   HeaterCommand? step(int delta) {
     if (!canStep) return null;
     switch (setpointKind) {
@@ -334,12 +440,16 @@ class HeaterView {
       case SetpointKind.temperature:
         final range = capabilities.targetTemperatureRange!;
         final current = state.targetTemperature!;
-        final shown = unit.show(current) + delta;
-        final wanted = unit == TemperatureUnit.fahrenheit
-            ? (shown - 32) * 5 / 9
-            : shown.toDouble();
+        var wanted = unit.toCelsius(unit.show(current) + delta);
+        final own = heaterUnit;
+        if (own != null && own != unit) {
+          final has = own.show(current);
+          final gets = own.show(wanted);
+          wanted = own.toCelsius(gets == has ? has + delta : gets);
+        }
         final next = wanted.clamp(range.min, range.max).toDouble();
-        if (unit.show(next) == unit.show(current)) return null;
+        final counts = own ?? unit;
+        if (counts.show(next) == counts.show(current)) return null;
         return SetTargetTemperature(next);
     }
   }
@@ -448,8 +558,9 @@ class HeaterView {
 
   /// While the heater cools down nothing can be changed: the slider is
   /// locked and greyed, and the arrows are grey and do nothing. The
-  /// maker's app holds its controls the same way.
-  bool get controlsLocked => look == HeaterLook.cooling;
+  /// maker's app holds its controls the same way. The same goes for a
+  /// heater that is not connected: nothing can reach it.
+  bool get controlsLocked => !connected || look == HeaterLook.cooling;
 }
 
 String _thousands(int value) {

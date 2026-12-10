@@ -50,6 +50,10 @@ class AboutScreen extends StatelessWidget {
           'library.',
     ),
     (
+      'bluetooth_low_energy',
+      'Bluetooth plugin, as Le’Casa uses. © 2025 zeekr.dev. MIT License.',
+    ),
+    (
       'Flutter, shared_preferences and url_launcher',
       'App framework, saved settings and opening links. © The Flutter '
           'Authors. BSD 3-Clause License.',

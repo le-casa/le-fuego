@@ -11,10 +11,15 @@ import '../ui/kit.dart';
 /// Add a heater: the heaters found nearby, the demo heater, and help for a
 /// heater that is not listed.
 ///
-/// What the screen says follows the search honestly. A build that cannot
-/// search (there is no Bluetooth plugin yet) says so and lists nothing; it
-/// never looks busy and never shows a heater that is not there. The demo
-/// heater's row is always there and needs no hardware.
+/// What the screen says follows the search honestly: Bluetooth refused,
+/// Bluetooth switched off, searching, and what was found each have their
+/// own words, and a build that cannot search says so and lists nothing.
+/// It never looks busy for nothing and never shows a heater that is not
+/// there. The demo heater's row is always there and needs no hardware.
+///
+/// When Bluetooth was refused or is off, the screen looks again by itself
+/// each time the app comes back to the front, so coming back from the
+/// phone's settings needs no further tap.
 class AddHeaterScreen extends StatefulWidget {
   const AddHeaterScreen({
     super.key,
@@ -39,9 +44,10 @@ class AddHeaterScreen extends StatefulWidget {
   State<AddHeaterScreen> createState() => _AddHeaterScreenState();
 }
 
-enum _Search { cannot, notAllowed, searching, done }
+enum _Search { cannot, notAllowed, off, unavailable, searching, done }
 
-class _AddHeaterScreenState extends State<AddHeaterScreen> {
+class _AddHeaterScreenState extends State<AddHeaterScreen>
+    with WidgetsBindingObserver {
   _Search _search = _Search.cannot;
   List<FoundHeater> _found = const [];
   StreamSubscription<List<FoundHeater>>? _results;
@@ -52,13 +58,25 @@ class _AddHeaterScreenState extends State<AddHeaterScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_start());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     unawaited(_results?.cancel());
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    if (_search == _Search.notAllowed ||
+        _search == _Search.off ||
+        _search == _Search.unavailable) {
+      unawaited(_start());
+    }
   }
 
   Future<void> _start() async {
@@ -73,15 +91,25 @@ class _AddHeaterScreenState extends State<AddHeaterScreen> {
       _search = _Search.searching;
       _found = const [];
     });
-    final allowed = await widget.bluetooth.request();
+    final answer = await widget.bluetooth.request();
     if (!mounted || run != _run) return;
-    if (!allowed) {
-      setState(() => _search = _Search.notAllowed);
+    final blocked = switch (answer) {
+      BluetoothAnswer.allowed => null,
+      BluetoothAnswer.denied => _Search.notAllowed,
+      BluetoothAnswer.off => _Search.off,
+      BluetoothAnswer.unavailable => _Search.unavailable,
+    };
+    if (blocked != null) {
+      setState(() => _search = blocked);
       return;
     }
     _results = widget.scanner.search().listen(
-      (found) => setState(() => _found = found),
-      onDone: () => setState(() => _search = _Search.done),
+      (found) {
+        if (mounted && run == _run) setState(() => _found = found);
+      },
+      onDone: () {
+        if (mounted && run == _run) setState(() => _search = _Search.done);
+      },
     );
   }
 
@@ -92,9 +120,19 @@ class _AddHeaterScreenState extends State<AddHeaterScreen> {
           'heater below.',
     ),
     _Search.notAllowed => (
+      'Not allowed',
+      "Le'Fuego is not allowed to use Bluetooth, so it cannot look for "
+          "heaters. Allow it in the phone's settings.",
+    ),
+    _Search.off => (
       'Bluetooth is off',
-      "Le'Fuego is not allowed to use Bluetooth. Allow it in the phone's "
-          'settings, then search again.',
+      'Switch Bluetooth on in the phone, then search again. The demo '
+          'heater below works without it.',
+    ),
+    _Search.unavailable => (
+      'No Bluetooth',
+      "This phone's Bluetooth did not answer. Search again, or try the "
+          'demo heater below.',
     ),
     _Search.searching => (
       'Searching',
@@ -104,8 +142,8 @@ class _AddHeaterScreenState extends State<AddHeaterScreen> {
       _found.isEmpty
           ? (
               'None found',
-              "No heater answered. Switch the heater's controller on, stay "
-                  'within a few metres and search again.',
+              "No heater answered. Switch the heater's controller on, close "
+                  "the maker's own app, stay close and search again.",
             )
           : (
               '${_found.length} found',
@@ -172,13 +210,21 @@ class _AddHeaterScreenState extends State<AddHeaterScreen> {
             onPressed: widget.onNotListed,
           ),
           const SizedBox(height: 12),
-          BigButton(
-            label: 'Search again',
-            style: BigButtonStyle.secondary,
-            onPressed: _search == _Search.cannot || _search == _Search.searching
-                ? null
-                : () => unawaited(_start()),
-          ),
+          if (_search == _Search.notAllowed)
+            BigButton(
+              label: "Open the phone's settings",
+              style: BigButtonStyle.secondary,
+              onPressed: () => unawaited(widget.bluetooth.openSettings()),
+            )
+          else
+            BigButton(
+              label: 'Search again',
+              style: BigButtonStyle.secondary,
+              onPressed:
+                  _search == _Search.cannot || _search == _Search.searching
+                  ? null
+                  : () => unawaited(_start()),
+            ),
         ],
       ),
     );

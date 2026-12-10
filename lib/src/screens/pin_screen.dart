@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../heater/dot_matrix.dart';
@@ -10,6 +12,11 @@ import '../ui/kit.dart';
 /// Used twice: before a found heater is added, and from Settings to change
 /// the PIN of a saved one. The button under the keypad comes alive once
 /// four digits are in.
+///
+/// For a real heater the PIN is checked with the heater before anything is
+/// kept. While that runs the screen says so and the keypad rests; if the
+/// heater does not take the PIN, the status says why, the digits are
+/// cleared and the owner can type again.
 class PinScreen extends StatefulWidget {
   const PinScreen({
     super.key,
@@ -20,6 +27,10 @@ class PinScreen extends StatefulWidget {
     required this.onDone,
     this.backLabel = 'Back',
     this.monoTitle = false,
+    this.checking = const PinNotice(
+      'Connecting',
+      'Signing in to the heater. Stay within a few metres.',
+    ),
   });
 
   /// The header: the heater's name.
@@ -34,8 +45,13 @@ class PinScreen extends StatefulWidget {
   final VoidCallback onBack;
   final String backLabel;
 
-  /// Called with the four digits when the button is pressed.
-  final ValueChanged<String> onDone;
+  /// Called with the four digits when the button is pressed. It answers
+  /// null when the PIN was taken, and otherwise what to say instead; the
+  /// answer may take as long as connecting to the heater does.
+  final FutureOr<PinNotice?> Function(String pin) onDone;
+
+  /// What the status says while [onDone] is working.
+  final PinNotice checking;
 
   /// Set the header in Space Mono, for a heater's own Bluetooth name.
   final bool monoTitle;
@@ -48,21 +64,55 @@ class PinScreen extends StatefulWidget {
 
 class _PinScreenState extends State<PinScreen> {
   String _pin = '';
+  bool _checking = false;
+
+  /// Why the last PIN was not taken, until another digit is typed.
+  PinNotice? _refused;
 
   void _type(String digit) {
-    if (_pin.length < PinScreen.length) setState(() => _pin += digit);
+    if (_checking || _pin.length >= PinScreen.length) return;
+    setState(() {
+      _pin += digit;
+      _refused = null;
+    });
   }
 
   void _delete() {
-    if (_pin.isNotEmpty) {
-      setState(() => _pin = _pin.substring(0, _pin.length - 1));
+    if (_checking || _pin.isEmpty) return;
+    setState(() => _pin = _pin.substring(0, _pin.length - 1));
+  }
+
+  Future<void> _submit() async {
+    final answer = widget.onDone(_pin);
+    if (answer is! Future<PinNotice?>) {
+      if (answer != null) _refuse(answer);
+      return;
     }
+    setState(() => _checking = true);
+    PinNotice? refused;
+    try {
+      refused = await answer;
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+    if (refused != null) _refuse(refused);
+  }
+
+  void _refuse(PinNotice notice) {
+    if (!mounted) return;
+    setState(() {
+      _refused = notice;
+      _pin = '';
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final t = tokensOf(context);
     final done = _pin.length == PinScreen.length;
+    final notice = _checking
+        ? widget.checking
+        : (_refused ?? PinNotice('Heater PIN', widget.body));
     return ScreenFrame(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -74,7 +124,7 @@ class _PinScreenState extends State<PinScreen> {
             mono: widget.monoTitle,
           ),
           const SizedBox(height: 12),
-          StatusBlock(headline: 'Heater PIN', body: widget.body),
+          StatusBlock(headline: notice.headline, body: notice.body),
           const SizedBox(height: 12),
           Semantics(
             container: true,
@@ -117,7 +167,7 @@ class _PinScreenState extends State<PinScreen> {
                       '<' => _Key(
                         tokens: t,
                         label: 'Delete the last digit',
-                        onTap: _delete,
+                        onTap: _checking ? null : _delete,
                         child: HeaterIconView(
                           HeaterIcon.backspace,
                           size: 28,
@@ -128,7 +178,7 @@ class _PinScreenState extends State<PinScreen> {
                         tokens: t,
                         label: key,
                         filled: true,
-                        onTap: () => _type(key),
+                        onTap: _checking ? null : () => _type(key),
                         child: Padding(
                           padding: const EdgeInsets.only(top: 4),
                           child: Text(
@@ -150,13 +200,23 @@ class _PinScreenState extends State<PinScreen> {
             SizedBox(height: row == ' 0<' ? 12 : 8),
           ],
           BigButton(
-            label: widget.action,
-            onPressed: done ? () => widget.onDone(_pin) : null,
+            label: _checking ? widget.checking.headline : widget.action,
+            onPressed: done && !_checking ? () => unawaited(_submit()) : null,
           ),
         ],
       ),
     );
   }
+}
+
+/// A headline and a sentence for the PIN screen's status: what it says
+/// while a PIN is being checked, or why one was not taken.
+@immutable
+class PinNotice {
+  const PinNotice(this.headline, this.body);
+
+  final String headline;
+  final String body;
 }
 
 /// One of the four boxes: the digit typed into it, in small dots.
@@ -217,7 +277,7 @@ class _Key extends StatelessWidget {
 
   final LeFuegoTokens tokens;
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final Widget child;
   final bool filled;
 

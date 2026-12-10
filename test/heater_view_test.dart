@@ -31,8 +31,9 @@ void main() {
           'Slide the flame right for heat, or the fan left for air only.',
         ),
         RunPhase.standby: (
-          'Off',
-          'Slide the flame right for heat, or the fan left for air only.',
+          'Standby',
+          'The thermostat is holding the heater off. It can start again '
+              'by itself when the cabin cools.',
         ),
         RunPhase.selfTest: (
           'Starting',

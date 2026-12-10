@@ -21,8 +21,15 @@ import 'package:aio_cdh_dart/aio_cdh_dart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lefuego/src/bluetooth/heater_driver.dart';
+import 'package:lefuego/src/bluetooth/radio_bluetooth.dart';
+import 'package:lefuego/src/heater/heater_screen.dart';
 import 'package:lefuego/src/heater/heater_view.dart';
+import 'package:lefuego/src/heater/run_clock.dart';
+import 'package:lefuego/src/screens/pin_screen.dart';
+import 'package:lefuego/src/ui/kit.dart';
 
+import 'support/bluetooth.dart';
 import 'support/harness.dart';
 import 'support/screens.dart';
 
@@ -109,6 +116,161 @@ const _docsHeater =
         HeaterErrorCategory.flameOut,
       ),
     ];
+
+/// A real heater's screen: file name, the link, why it is down, and the
+/// reading the session holds. The readings are a stand-in's, not a
+/// heater's.
+final _realShots = <(String, HeaterLink, LinkProblem?, HeaterState)>[
+  (
+    'real-heating',
+    HeaterLink.connected,
+    null,
+    const HeaterState(
+      phase: RunPhase.running,
+      heatingMode: HeatingMode.temperature,
+      targetTemperature: 25,
+      cabinTemperature: 19,
+      bodyTemperature: 212,
+      supplyVoltage: 25,
+      altitude: 970,
+    ),
+  ),
+  (
+    'real-fan-only',
+    HeaterLink.connected,
+    null,
+    const HeaterState(
+      phase: RunPhase.ventilating,
+      fanLevel: 5,
+      cabinTemperature: 21,
+      bodyTemperature: 30,
+      supplyVoltage: 26,
+      altitude: 970,
+    ),
+  ),
+  (
+    'real-standby',
+    HeaterLink.connected,
+    null,
+    const HeaterState(
+      phase: RunPhase.standby,
+      targetTemperature: 22,
+      cabinTemperature: 25,
+      bodyTemperature: 40,
+      supplyVoltage: 26,
+      altitude: 970,
+    ),
+  ),
+  (
+    'real-fault',
+    HeaterLink.connected,
+    null,
+    const HeaterState(
+      phase: RunPhase.fault,
+      cabinTemperature: 19,
+      bodyTemperature: 60,
+      supplyVoltage: 25,
+      altitude: 970,
+      error: HeaterError(
+        category: HeaterErrorCategory.overheat,
+        rawCode: 3,
+        displayCode: 'E03',
+      ),
+    ),
+  ),
+  (
+    'real-connecting',
+    HeaterLink.connecting,
+    null,
+    const HeaterState(phase: RunPhase.unknown),
+  ),
+  (
+    'real-not-connected',
+    HeaterLink.lost,
+    LinkProblem.lost,
+    const HeaterState(phase: RunPhase.unknown),
+  ),
+];
+
+/// A real heater's screen on a stand-in session, in the state [shot] names.
+Future<void> _pumpReal(
+  WidgetTester tester,
+  (String, HeaterLink, LinkProblem?, HeaterState) shot, {
+  required Phone phone,
+  required Brightness brightness,
+  required Key boundary,
+}) async {
+  final (_, link, why, state) = shot;
+  final session = StubSession(
+    state,
+    capabilities: HcalorySession.heaterCapabilities,
+    description: const HeaterDescription(
+      family: 'hcalory',
+      displayName: heaterName,
+    ),
+  )..setLink(link);
+  final problem = ValueNotifier<LinkProblem?>(why);
+  addTearDown(problem.dispose);
+  await pumpHeaterScreen(
+    tester,
+    session,
+    phone: phone,
+    brightness: brightness,
+    boundaryKey: boundary,
+    source: HeaterSource.real,
+    problem: problem,
+    errorMeanings: ErrorMeanings.unconfirmed,
+    // Seen already running: when it started is not known.
+    clock: RunClock(state.phase),
+  );
+  await tester.pump(const Duration(seconds: 1));
+}
+
+/// The app on a fake radio with one fake heater in reach, at the PIN
+/// screen of that heater. [accepts] says whether the heater takes the PIN.
+Future<void> _openRealPin(
+  WidgetTester tester, {
+  required Brightness brightness,
+  required Key boundary,
+  required bool refused,
+  Phone phone = Phone.prototype,
+}) async {
+  final radio = FakeRadio()..nearby.add(hcaloryAdvert());
+  final heater = FakeHcalory(acceptsPin: false);
+  radio.onConnect = heater.attach;
+  final bluetooth = RadioBluetooth(radio);
+  final model = await makeModel(
+    stored: storedHeaters([savedDemo]),
+    bluetooth: bluetooth,
+    connector: bluetooth,
+    scanner: bluetooth,
+  );
+  await pumpApp(
+    tester,
+    model,
+    phone: phone,
+    brightness: brightness,
+    boundaryKey: boundary,
+  );
+  await tester.tap(find.bySemanticsLabel('Add a heater'));
+  await settle(tester);
+  await tester.pump(const Duration(seconds: 9));
+  if (!refused) return;
+  await tester.tap(find.text(heaterName));
+  await settle(tester);
+  for (var i = 0; i < 4; i++) {
+    await tester.tap(
+      find.descendant(
+        of: find.byType(PinScreen),
+        matching: find.widgetWithText(Tappable, '1'),
+      ),
+    );
+    await tester.pump();
+  }
+  await tester.tap(find.text('Add this heater'));
+  await tester.pump(const Duration(seconds: 1));
+  await settle(tester);
+}
 
 /// The size the heater screen's pictures in `docs/screenshots` are drawn
 /// at.
@@ -222,6 +384,92 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     }
   });
+
+  // A real heater, for the repository: its screen in each link state in
+  // light, the two that differ most in dark, and the two screens of adding
+  // one.
+  testWidgets('a real heater, for docs', skip: docs == null, (tester) async {
+    for (final shot in _realShots) {
+      for (final brightness in Brightness.values) {
+        if (brightness == Brightness.dark &&
+            !{'real-heating', 'real-not-connected'}.contains(shot.$1)) {
+          continue;
+        }
+        await _pumpReal(
+          tester,
+          shot,
+          phone: _docsPhone,
+          brightness: brightness,
+          boundary: boundary,
+        );
+        await _save(
+          tester,
+          boundary,
+          '$docs/heater-${shot.$1}-${brightness.name}.png',
+        );
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+    for (final brightness in Brightness.values) {
+      for (final refused in [false, true]) {
+        await _openRealPin(
+          tester,
+          brightness: brightness,
+          boundary: boundary,
+          refused: refused,
+        );
+        await _save(
+          tester,
+          boundary,
+          '$docs/${refused ? 'pin-refused' : 'add-heater-found'}'
+          '-${brightness.name}.png',
+        );
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
+  // A real heater on both phones in light and dark, for looking at.
+  for (final phone in [Phone.iPhone12Mini, Phone.pixel3]) {
+    testWidgets('a real heater on ${phone.name}', skip: dir == null, (
+      tester,
+    ) async {
+      final slug = phone.name.toLowerCase().replaceAll(' ', '-');
+      for (final brightness in Brightness.values) {
+        for (final shot in _realShots) {
+          await _pumpReal(
+            tester,
+            shot,
+            phone: phone,
+            brightness: brightness,
+            boundary: boundary,
+          );
+          await _save(
+            tester,
+            boundary,
+            '$dir/render-$slug-${brightness.name}-${shot.$1}.png',
+          );
+          await tester.pumpWidget(const SizedBox());
+        }
+        for (final refused in [false, true]) {
+          await _openRealPin(
+            tester,
+            phone: phone,
+            brightness: brightness,
+            boundary: boundary,
+            refused: refused,
+          );
+          await _save(
+            tester,
+            boundary,
+            '$dir/render-$slug-${brightness.name}-'
+            '${refused ? 'pin-refused' : 'add-heater-found'}.png',
+          );
+          await tester.pumpWidget(const SizedBox());
+        }
+      }
+    });
+  }
 
   setUpAll(loadAppFonts);
 

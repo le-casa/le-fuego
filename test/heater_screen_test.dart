@@ -73,8 +73,9 @@ void main() {
         'Slide the flame right for heat, or the fan left for air only.',
       ),
       RunPhase.standby: (
-        'Off',
-        'Slide the flame right for heat, or the fan left for air only.',
+        'Standby',
+        'The thermostat is holding the heater off. It can start again '
+            'by itself when the cabin cools.',
       ),
       RunPhase.selfTest: (
         'Starting',
@@ -185,7 +186,7 @@ void main() {
     Future<List<String>> pump(
       WidgetTester tester, {
       required bool several,
-      HeaterLink link = HeaterLink.demo,
+      HeaterSource source = HeaterSource.demo,
       String? name,
     }) async {
       final pressed = <String>[];
@@ -197,7 +198,7 @@ void main() {
             session: session,
             unit: TemperatureUnit.celsius,
             name: name,
-            link: link,
+            source: source,
             several: several,
             onLead: () => pressed.add('lead'),
             onSettings: () => pressed.add('settings'),
@@ -244,7 +245,7 @@ void main() {
       await pump(
         tester,
         several: false,
-        link: HeaterLink.simulated,
+        source: HeaterSource.simulated,
         name: 'Workshop',
       );
       expect(find.text('Workshop'), findsOneWidget);

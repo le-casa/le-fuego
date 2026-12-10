@@ -10,7 +10,11 @@ import '../theme/tokens.dart';
 import '../ui/kit.dart';
 
 /// One card of the list: a saved heater and its open session.
-typedef HeaterEntry = ({SavedHeater heater, HeaterSession session});
+typedef HeaterEntry = ({
+  SavedHeater heater,
+  HeaterSession session,
+  HeaterSource source,
+});
 
 /// All heaters, one card each with its state and cabin temperature. Only
 /// reachable with two or more heaters saved.
@@ -49,6 +53,7 @@ class HeatersScreen extends StatelessWidget {
                   key: ValueKey('heater-card-${entry.heater.id}'),
                   heater: entry.heater,
                   session: entry.session,
+                  source: entry.source,
                   unit: unit,
                   onTap: () => onOpen(entry.heater),
                 );
@@ -71,37 +76,40 @@ class HeatersScreen extends StatelessWidget {
 /// A heater's card: its name, its state in a few words, what it is
 /// connected as, and the cabin temperature in small dots. The card takes
 /// the wash of the heater's state, as the heater's own screen does.
+///
+/// A real heater is connected only while its own screen is open, so in
+/// this list its card says "Not connected" and shows no reading.
 class _HeaterCard extends StatelessWidget {
   const _HeaterCard({
     super.key,
     required this.heater,
     required this.session,
+    required this.source,
     required this.unit,
     required this.onTap,
   });
 
   final SavedHeater heater;
   final HeaterSession session;
+  final HeaterSource source;
   final TemperatureUnit unit;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final t = tokensOf(context);
-    return StreamBuilder<HeaterState>(
-      stream: session.states,
-      initialData: session.state,
-      builder: (context, snapshot) {
+    return _Follow(
+      session: session,
+      builder: (context) {
+        final link = session.link;
         final view = HeaterView(
           state: session.state,
           capabilities: session.capabilities,
           unit: unit,
+          link: link,
         );
         final look = view.look;
-        final link = switch (heater.kind) {
-          HeaterKind.demo => HeaterLink.demo,
-          HeaterKind.simulated => HeaterLink.simulated,
-        };
+        final connection = source.label(link);
         final reading = cardReadingDots(view.cabin);
         return Tappable(
           onTap: onTap,
@@ -157,14 +165,14 @@ class _HeaterCard extends StatelessWidget {
                             height: 8,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: link == HeaterLink.real ? t.ok : t.cool,
+                              color: source.dot(t, link),
                             ),
                           ),
                           const SizedBox(width: 6),
                           Flexible(
                             child: Text(
-                              link.label.toUpperCase(),
-                              semanticsLabel: link.label,
+                              connection.toUpperCase(),
+                              semanticsLabel: connection,
                               maxLines: 1,
                               softWrap: false,
                               overflow: TextOverflow.ellipsis,
@@ -197,6 +205,25 @@ class _HeaterCard extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Builds again whenever the heater's reading or its link changes.
+class _Follow extends StatelessWidget {
+  const _Follow({required this.session, required this.builder});
+
+  final HeaterSession session;
+  final WidgetBuilder builder;
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<HeaterLink>(
+      stream: session.linkChanges,
+      builder: (context, _) => StreamBuilder<HeaterState>(
+        stream: session.states,
+        builder: (context, _) => builder(context),
+      ),
     );
   }
 }

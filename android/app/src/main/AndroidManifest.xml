@@ -1,4 +1,30 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Bluetooth, to find and control a heater.
+         Android 12 and later: BLUETOOTH_SCAN to search and
+         BLUETOOTH_CONNECT to connect. The scan is declared
+         neverForLocation, which is true (the app only looks for heaters),
+         so no location permission is asked for or needed. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+                     android:usesPermissionFlags="neverForLocation"
+                     tools:targetApi="31"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"
+                     tools:targetApi="31"/>
+    <!-- Android 11 and earlier have no such permissions: any Bluetooth
+         scan needs the old Bluetooth ones and location, which the system
+         then asks for. None of these four is requested on Android 12 and
+         later. -->
+    <uses-permission android:name="android.permission.BLUETOOTH"
+                     android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"
+                     android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"
+                     android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"
+                     android:maxSdkVersion="30"/>
+    <!-- Not required: the demo heater needs no Bluetooth at all. -->
+    <uses-feature android:name="android.hardware.bluetooth_le"
+                  android:required="false"/>
     <application
         android:label="Le'Fuego"
         android:name="${applicationName}"

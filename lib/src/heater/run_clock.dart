@@ -38,6 +38,16 @@ class RunClock {
     return started == null ? _held : now().difference(started);
   }
 
+  /// Starts over from [phase], as a new clock would. For a heater that was
+  /// out of sight long enough for a run to have ended or begun unseen: if
+  /// it is running now, when it started is not known.
+  void reseed(RunPhase phase) {
+    _phase = phase;
+    _known = !_busy(phase) && phase != RunPhase.fault;
+    _started = null;
+    _held = Duration.zero;
+  }
+
   /// Tells the clock the heater moved to [phase].
   void update(RunPhase phase) {
     final from = _phase;

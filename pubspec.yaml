@@ -18,11 +18,15 @@ dependencies:
       ref: main
   shared_preferences: ^2.5.6
   url_launcher: ^6.3.3
+  # The Bluetooth plugin, MIT, the one Le'Casa uses. Only
+  # lib/src/bluetooth/plugin_radio.dart imports it.
+  bluetooth_low_energy: ^6.2.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  fake_async: ^1.3.3
 
 flutter:
   uses-material-design: true

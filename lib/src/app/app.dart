@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:aio_cdh_dart/aio_cdh_dart.dart';
 import 'package:flutter/material.dart';
 
+import '../bluetooth/heater_driver.dart';
 import '../debug/dev_gestures.dart';
 import '../debug/sample_faults.dart';
 import '../heater/heater_screen.dart';
@@ -107,6 +108,22 @@ class _ScreensState extends State<_Screens> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  /// A real heater is connected only while the app is in front. Going to
+  /// the background lets the connection go; coming back opens it again.
+  /// A passing interruption (the app switcher, a system sheet) is not the
+  /// background.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.resumed:
+        model.setForeground(true);
+      case AppLifecycleState.paused || AppLifecycleState.detached:
+        model.setForeground(false);
+      case AppLifecycleState.inactive || AppLifecycleState.hidden:
+        break;
+    }
+  }
+
   /// Android's back button: one screen back, or out of the app from the
   /// first one.
   @override
@@ -161,12 +178,13 @@ class _ScreensState extends State<_Screens> with WidgetsBindingObserver {
           body: found.simulated
               ? 'This heater is simulated, so any four digits will do. A '
                     'real heater uses the PIN set on its own controller.'
-              : "Type the 4-digit PIN that is set on the heater's own "
-                    'controller.',
+              : "Type the 4-digit PIN set on the heater's own controller. "
+                    'If it was never changed, it is 0000.',
           action: 'Add this heater',
           onBack: model.back,
           backLabel: 'Back to the search',
-          onDone: (pin) => model.addFound(found, pin: pin),
+          onDone: (pin) async =>
+              _pinNotice(await model.addFound(found, pin: pin)),
         );
       case PinRoute(:final heaterId):
         final heater = model.heater(heaterId!);
@@ -180,17 +198,27 @@ class _ScreensState extends State<_Screens> with WidgetsBindingObserver {
             HeaterKind.simulated =>
               'This heater is simulated, so any four digits will do. A '
                   'real heater uses the PIN set on its own controller.',
+            HeaterKind.real =>
+              "Type the PIN set on the heater's own controller. The app "
+                  "signs in with it; the heater's own PIN stays as it is.",
           },
           action: 'Save PIN',
           onBack: model.back,
           backLabel: 'Back to settings',
-          onDone: (pin) => model.changePin(heater.id, pin),
+          onDone: (pin) {
+            model.changePin(heater.id, pin);
+            return null;
+          },
         );
       case HeatersRoute():
         return HeatersScreen(
           entries: [
             for (final heater in model.heaters)
-              (heater: heater, session: model.live(heater.id).session),
+              (
+                heater: heater,
+                session: model.live(heater.id).session,
+                source: _source(heater),
+              ),
           ],
           unit: model.unit,
           onOpen: (heater) => model.push(HeaterRoute(heater.id)),
@@ -205,10 +233,11 @@ class _ScreensState extends State<_Screens> with WidgetsBindingObserver {
           clock: live.clock,
           unit: model.unit,
           name: heater.name,
-          link: switch (heater.kind) {
-            HeaterKind.demo => HeaterLink.demo,
-            HeaterKind.simulated => HeaterLink.simulated,
-          },
+          source: _source(heater),
+          problem: live.real?.problem,
+          heaterUnit: () => live.heaterUnit,
+          errorMeanings:
+              live.driver?.errorMeanings ?? ErrorMeanings.established,
           several: model.several,
           onLead: model.leadFromHeater,
           onSettings: () => model.push(SettingsRoute(heaterId)),
@@ -225,6 +254,7 @@ class _ScreensState extends State<_Screens> with WidgetsBindingObserver {
         return SettingsScreen(
           heater: heater,
           session: model.live(heaterId).session,
+          source: _source(heater),
           unit: model.unit,
           appearance: model.appearance,
           onBack: model.back,
@@ -256,6 +286,57 @@ class _ScreensState extends State<_Screens> with WidgetsBindingObserver {
         );
     }
   }
+
+  static HeaterSource _source(SavedHeater heater) => switch (heater.kind) {
+    HeaterKind.real => HeaterSource.real,
+    HeaterKind.demo => HeaterSource.demo,
+    HeaterKind.simulated => HeaterSource.simulated,
+  };
+
+  /// What the PIN screen says when a found heater could not be added, or
+  /// null when it was.
+  static PinNotice? _pinNotice(LinkProblem? problem) => switch (problem) {
+    null => null,
+    LinkProblem.pinRefused => const PinNotice(
+      'PIN refused',
+      "The heater did not accept that PIN. Check the PIN on the heater's "
+          'own controller and type it again.',
+    ),
+    LinkProblem.noAnswer => const PinNotice(
+      'Not let in',
+      'The heater connected but gave no reading. The PIN may be wrong, or '
+          'the heater too far away. Type the PIN again.',
+    ),
+    LinkProblem.notFound => const PinNotice(
+      'No answer',
+      "The heater did not answer. Switch its controller on, close the "
+          "maker's own app, stay close and try again.",
+    ),
+    LinkProblem.connectFailed || LinkProblem.lost => const PinNotice(
+      'Not connected',
+      'The connection could not be made or did not hold. Stay within a '
+          'few metres and try again.',
+    ),
+    LinkProblem.notAHeater => const PinNotice(
+      'Not recognised',
+      'This device does not have the heater service this version knows. '
+          'It was not added.',
+    ),
+    LinkProblem.bluetoothOff => const PinNotice(
+      'Bluetooth is off',
+      'Switch Bluetooth on in the phone, then type the PIN again.',
+    ),
+    LinkProblem.bluetoothDenied => const PinNotice(
+      'Not allowed',
+      "Le'Fuego is not allowed to use Bluetooth. Allow it in the phone's "
+          'settings, then type the PIN again.',
+    ),
+    LinkProblem.bluetoothUnavailable => const PinNotice(
+      'No Bluetooth',
+      "This phone's Bluetooth did not answer. Type the PIN again to try "
+          'once more.',
+    ),
+  };
 
   void _debugInjectFault(HeaterSession session) {
     if (session is! FakeHeater) return;
