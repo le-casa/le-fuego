@@ -10,7 +10,8 @@ import 'heater_view.dart';
 ///
 /// The setpoint marker is fixed (the parent draws it at [markerY]) and the
 /// tape slides under it, so the set value always sits at the marker. The
-/// tape fades out towards the top and the bottom.
+/// ticks fade out towards the top and the bottom; a number fades with its
+/// tick and is left out near either end, see [TapePainter.labelOpacity].
 class TapeScale extends StatelessWidget {
   const TapeScale({
     super.key,
@@ -86,6 +87,42 @@ class TapePainter extends CustomPainter {
   /// The y of [v]'s tick centre.
   double _y(num v) => markerY + (value - v) * spec.pitch;
 
+  /// The share of the tape's height that fades out at each end.
+  static const double fade = 0.22;
+
+  /// How strongly a tick at [y] is drawn on a tape [height] tall: full in
+  /// the middle, fading to nothing over the top and bottom [fade].
+  static double tickOpacity(double y, double height) {
+    final edge = y < height - y ? y : height - y;
+    return (edge / (fade * height)).clamp(0.0, 1.0);
+  }
+
+  /// How strongly a number or the house at [y] is drawn.
+  ///
+  /// It fades with its tick, but all of it at one strength, and it is left
+  /// out altogether once the tick is under a quarter strength. A number
+  /// that close to an end used to be drawn through the fade, a faint shape
+  /// with its lower half missing, which read as a clipped label; on a
+  /// Pixel 3 that was the "5" at the bottom. It is also never drawn where
+  /// its box would cross the tape's edge.
+  static double labelOpacity(double y, double height) {
+    final edge = y < height - y ? y : height - y;
+    if (edge < labelMargin) return 0;
+    final tick = tickOpacity(y, height);
+    return tick * ((tick - 0.25) / 0.1).clamp(0.0, 1.0);
+  }
+
+  /// The nearest a number's or the house's centre comes to an end of the
+  /// tape. The house is 16 px tall, so this keeps all of it inside.
+  static const double labelMargin = 10;
+
+  /// Where the number of [v] is drawn on a tape of [size], whether it is
+  /// shown or not.
+  Rect numberBox(int v, Size size) {
+    final y = _y(v);
+    return Rect.fromLTRB(0, y - 6, size.width - 28, y + 6);
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final bounds = Offset.zero & size;
@@ -97,11 +134,6 @@ class TapePainter extends CustomPainter {
     final right = size.width;
     final major = Paint()..color = tokens.ink;
     final minor = Paint()..color = tokens.faint;
-    final numbers = LeFuegoText.mono(
-      size: 11,
-      lineHeight: 12,
-      color: tokens.muted,
-    );
     const radius = Radius.circular(1);
 
     for (var v = spec.hi; v >= spec.lo; v--) {
@@ -112,32 +144,9 @@ class TapePainter extends CustomPainter {
         RRect.fromLTRBR(right - (long ? 22 : 12), y - 1, right, y + 1, radius),
         long ? major : minor,
       );
-      if (spec.showsNumber(v)) {
-        final text = TextPainter(
-          text: TextSpan(text: '$v', style: numbers),
-          textDirection: TextDirection.ltr,
-          maxLines: 1,
-        )..layout();
-        text.paint(canvas, Offset(right - 28 - text.width, y - 6));
-        text.dispose();
-      }
     }
 
-    final cabinAt = this.cabinAt;
-    final cabin = spec.cabin;
-    if (cabinAt != null && cabin != null) {
-      if (cabin >= spec.lo && cabin <= spec.hi) {
-        HeaterIconPainter.paintIcon(
-          canvas,
-          HeaterIcon.house,
-          Offset(right - 28 - 16, _y(cabinAt) - 8),
-          16,
-          tokens.ink,
-        );
-      }
-    }
-
-    // Fade to nothing over the top and bottom 22 %.
+    // The ticks fade to nothing over the top and bottom of the tape.
     canvas
       ..drawRect(
         bounds,
@@ -152,11 +161,53 @@ class TapePainter extends CustomPainter {
               Color(0xFF000000),
               Color(0x00000000),
             ],
-            const [0, 0.22, 0.78, 1],
+            const [0, fade, 1 - fade, 1],
           ),
       )
-      ..restore()
       ..restore();
+
+    // The numbers and the house are drawn over the faded ticks, each at
+    // one strength, so none is ever cut through by the fade or the edge.
+    for (var v = spec.hi; v >= spec.lo; v--) {
+      if (!spec.showsNumber(v)) continue;
+      final y = _y(v);
+      final opacity = labelOpacity(y, size.height);
+      if (opacity == 0) continue;
+      final text = TextPainter(
+        text: TextSpan(
+          text: '$v',
+          style: LeFuegoText.mono(
+            size: 11,
+            lineHeight: 12,
+            color: tokens.muted.withValues(alpha: tokens.muted.a * opacity),
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+      text.paint(canvas, Offset(right - 28 - text.width, y - 6));
+      text.dispose();
+    }
+
+    final cabinAt = this.cabinAt;
+    final cabin = spec.cabin;
+    if (cabinAt != null && cabin != null) {
+      if (cabin >= spec.lo && cabin <= spec.hi) {
+        final y = _y(cabinAt);
+        final opacity = labelOpacity(y, size.height);
+        if (opacity > 0) {
+          HeaterIconPainter.paintIcon(
+            canvas,
+            HeaterIcon.house,
+            Offset(right - 28 - 16, y - 8),
+            16,
+            tokens.ink.withValues(alpha: tokens.ink.a * opacity),
+          );
+        }
+      }
+    }
+
+    canvas.restore();
   }
 
   @override

@@ -8,13 +8,27 @@ decision was made.
 - **Name:** Le'Fuego (2026-12-08). Part of the Le'Casa family; its own
   design language.
 - **First run:** request Bluetooth, then go straight to Add a heater
-  (2026-12-08).
+  (2026-12-08). Shown only while no heater is saved; forgetting the last
+  heater brings it back.
 - **All heaters list:** not used until two or more heaters are saved.
   With one heater, the heater screen's header leads with a plus that
   opens Add a heater, where the back chevron would be (2026-12-08).
 - **Demo heater:** required, so an app store reviewer can use the app
   with no hardware (2026-12-08). In the prototype it is reachable from
-  first run and from Add a heater; that placement is a proposal.
+  first run and from Add a heater; that placement is a proposal. It is
+  called "Demo heater", asks for no PIN and is saved once (2026-12-09).
+- **No pretend hardware:** a screen never shows a heater that is not
+  there. Until the app has Bluetooth, a plain release build lists nothing
+  under "Found nearby" and says it cannot search yet. A debug build, or
+  one made with `--dart-define=LEFUEGO_DEV=true`, finds two simulated
+  heaters, and each is labelled "Simulated heater" wherever it is shown
+  (2026-12-09).
+- **Times in status sentences:** no minute counts. Start-up and cooldown
+  times differ between heaters (one real heater took about 2 minutes to
+  start and about 6 to cool), so the sentences say "a few minutes"
+  (2026-12-09).
+- **Appearance:** follows the phone, or light or dark by choice in
+  Settings (2026-12-09).
 - **Schedules:** none run from the phone. Timers stored in the heater may
   come later (2026-12-08).
 - **Units:** Celsius and Fahrenheit. Altitude stays in metres for now.
@@ -33,7 +47,9 @@ decision was made.
 - **Order, top to bottom:** header, status headline and sentence, cabin
   temperature with the setpoint and scale, four readings, the slider.
 - **Header:** heater name centred with the connection state under it; a
-  plus or back chevron on the left; a gear on the right.
+  plus or back chevron on the left; a gear on the right. The plus opens
+  Add a heater, the chevron goes back to all heaters, the gear opens
+  Settings.
 - **Status:** a headline and a sentence of up to three lines. On a fault
   the headline is "Error NN" and the sentence opens with the error's name
   in bold.
@@ -48,7 +64,11 @@ decision was made.
   one dot wide.
 - **Setpoint:** up and down dot triangles around the value, with a scale
   on the right edge that slides under a fixed marker and fades at both
-  ends.
+  ends. A number fades with its tick but is left out near either end,
+  so none is ever drawn half-faded or cut by the edge.
+- **Run time:** hours and minutes, counted by the app. The first minute
+  counts in seconds, as `42 s`, so the clock is seen to start
+  (2026-12-09).
 - **Fan only:** the setpoint is a fan level, 1 to 10, whatever the
   heating mode. Seen on an Hcalory heater (2026-12-08); other makes
   unchecked.
@@ -64,6 +84,23 @@ decision was made.
 - Error names and advice are draft wording, and the prototype uses one
   error table for every heater; tables differ by protocol family.
 - Whether the timer indicator icon stays, now that schedules are deferred.
-- What "Tell us about your heater" does on the not-listed screen.
+- What "Tell us about your heater" does on the not-listed screen. For now
+  it opens the new-issue page of the heater library in the browser,
+  `https://github.com/le-casa/aio_cdh_dart/issues/new`. That target is a
+  proposal: it needs a GitHub account, and a form or an email address may
+  suit heater owners better.
 - Which Bluetooth plugin the app uses. Le'Casa uses `bluetooth_low_energy`.
+  Scanning and the permission request sit behind two interfaces
+  (`lib/src/bluetooth/`) with stand-ins, ready for it.
+- The heating settings the library cannot change yet: high plateau mode,
+  auto start and stop, the temperature offset, and service mode. Settings
+  shows them as in the prototype, greyed out, with a line saying they are
+  not in this version.
+- Where a heater's PIN is kept. It is saved with the heater in the app's
+  preferences, in plain text; a real heater's PIN may belong in the
+  phone's keychain.
+- What "PIN: Change" means for the demo heater, which checks no PIN. For
+  now the keypad opens and says any four digits will do.
+- A scale number still hides when the cabin marker is within a degree of
+  it; the two would touch otherwise.
 - First-run screen has the name only; no logo or brand artwork yet.

@@ -113,7 +113,9 @@ class TapeSpec {
   bool isMajor(int v) => v % majorEvery == 0;
 
   /// Whether [v] carries its number. A number steps aside when the cabin
-  /// marker lands on or near it.
+  /// marker lands on or near it: the house is drawn 16 px tall in the
+  /// numbers' own column, and at less than 16 px between their centres the
+  /// two touch.
   bool showsNumber(int v) {
     if (!isMajor(v)) return false;
     final c = cabin;
@@ -201,13 +203,13 @@ class HeaterView {
       case RunPhase.off || RunPhase.standby:
         return 'Slide the flame right for heat, or the fan left for air only.';
       case RunPhase.selfTest:
-        return 'The glow plug is warming. Heat in about 3 minutes.';
+        return 'The glow plug is warming. Heat in a few minutes.';
       case RunPhase.igniting:
-        return 'Fuel is flowing. Heat in about 2 minutes.';
+        return 'Fuel is flowing. Heat in a few minutes.';
       case RunPhase.running:
         return '$_runningSentence Runs until you stop it.';
       case RunPhase.coolingDown:
-        return 'The fan runs for about 3 minutes. Keep the power connected.';
+        return 'The fan runs for a few minutes. Keep the power connected.';
       case RunPhase.ventilating:
         final level = state.fanLevel;
         final max = capabilities.fanLevelRange?.max;
@@ -240,6 +242,19 @@ class HeaterView {
     final target = state.targetTemperature;
     if (target == null) return 'Heating the cabin.';
     return 'Heating the cabin to ${unit.show(target)} ${unit.symbol}.';
+  }
+
+  /// The state in a few words, for the heater's card in the list.
+  String get summary {
+    if (state.phase != RunPhase.running) return headline;
+    if (_mode == HeatingMode.level) {
+      final level = state.heatingLevel;
+      return level == null ? 'Heating' : 'Heating at level $level';
+    }
+    final target = state.targetTemperature;
+    return target == null
+        ? 'Heating'
+        : 'Heating to ${unit.show(target)} ${unit.symbol}';
   }
 
   // Cabin ----------------------------------------------------------------
@@ -387,11 +402,20 @@ class HeaterView {
     );
   }
 
-  /// Hours and minutes, as `0:42`.
+  /// Hours and minutes, as `0:42`. The first minute counts in seconds, as
+  /// `42 s`, so the clock is seen to move as soon as the heater starts.
   Reading get run {
     final t = runTime;
     if (t == null) {
       return (label: 'Run time', value: '--', spoken: 'Run time: not known');
+    }
+    if (t >= const Duration(seconds: 1) && t < const Duration(minutes: 1)) {
+      final seconds = t.inSeconds;
+      return (
+        label: 'Run time',
+        value: '$seconds s',
+        spoken: 'Run time: $seconds seconds',
+      );
     }
     final hours = t.inHours;
     final minutes = t.inMinutes % 60;

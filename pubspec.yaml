@@ -16,6 +16,8 @@ dependencies:
     git:
       url: https://github.com/le-casa/aio_cdh_dart.git
       ref: main
+  shared_preferences: ^2.5.6
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:
@@ -24,6 +26,12 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  # The fonts' licence texts, shown with every package's under About.
+  assets:
+    - assets/fonts/OFL-10Pixel.txt
+    - assets/fonts/OFL-LeagueSpartan.txt
+    - assets/fonts/OFL-SpaceMono.txt
 
   fonts:
     # 10 Pixel Bold, SIL Open Font License 1.1 (assets/fonts/OFL-10Pixel.txt).

@@ -282,6 +282,33 @@ List<Dot> setpointDots({required int? value, required bool degree}) {
   return List.unmodifiable(dots);
 }
 
+/// A reading for a heater's card in the list: [value] in small glyphs with
+/// a degree sign, and how many columns it takes. Two digits and the sign
+/// fill the prototype's eleven columns; a minus sign or a third digit
+/// makes it wider. A null [value] gives no dots.
+({List<Dot> dots, int columns}) cardReadingDots(int? value) {
+  if (value == null) return (dots: const <Dot>[], columns: setpointColumns);
+  final patterns = <List<String>>[
+    if (value < 0) smallDash,
+    for (final digit in _lastDigits(value, 3)) smallGlyphs[digit]!,
+    smallGlyphs['°']!,
+  ];
+  final dots = <Dot>[];
+  var col = 0;
+  for (final pattern in patterns) {
+    _put(dots, pattern, col, 0);
+    col += 4;
+  }
+  return (dots: List.unmodifiable(dots), columns: patterns.length * 4 - 1);
+}
+
+/// One digit of a PIN, in small glyphs from column 0.
+List<Dot> pinDigitDots(String digit) {
+  final dots = <Dot>[];
+  _put(dots, smallGlyphs[digit]!, 0, 0);
+  return List.unmodifiable(dots);
+}
+
 /// How many columns the setpoint strip has.
 const int setpointColumns = 11;
 

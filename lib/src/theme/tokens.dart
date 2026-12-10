@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 
 /// The colour tokens every Le'Fuego screen carries, one set for light and
 /// one for dark. The values are the prototype's
-/// (`design/prototype/Main.dc.html`).
+/// (`design/prototype/Main.dc.html` and its sibling screens).
 @immutable
 class LeFuegoTokens {
   const LeFuegoTokens({
@@ -14,6 +14,7 @@ class LeFuegoTokens {
     required this.track,
     required this.faint,
     required this.ghost,
+    required this.hair,
     required this.lockLine,
     required this.lockFill,
     required this.ok,
@@ -41,6 +42,7 @@ class LeFuegoTokens {
     track: Color.fromRGBO(20, 32, 42, 0.08),
     faint: Color.fromRGBO(20, 32, 42, 0.45),
     ghost: Color.fromRGBO(20, 32, 42, 0.22),
+    hair: Color.fromRGBO(20, 32, 42, 0.14),
     lockLine: Color.fromRGBO(20, 32, 42, 0.35),
     lockFill: Color.fromRGBO(20, 32, 42, 0.14),
     ok: Color(0xFF1B7548),
@@ -64,6 +66,7 @@ class LeFuegoTokens {
     track: Color.fromRGBO(255, 255, 255, 0.07),
     faint: Color.fromRGBO(238, 242, 244, 0.45),
     ghost: Color.fromRGBO(238, 242, 244, 0.24),
+    hair: Color.fromRGBO(238, 242, 244, 0.16),
     lockLine: Color.fromRGBO(238, 242, 244, 0.35),
     lockFill: Color.fromRGBO(238, 242, 244, 0.14),
     ok: Color(0xFF5FCB93),
@@ -102,6 +105,9 @@ class LeFuegoTokens {
   /// Indicator icons that are off, and controls that cannot be used.
   final Color ghost;
 
+  /// The line between two rows of a card.
+  final Color hair;
+
   /// The outline of a control that cannot be used yet.
   final Color lockLine;
 
@@ -132,6 +138,21 @@ class LeFuegoTokens {
 abstract final class LeFuegoText {
   static const String spartanFamily = 'League Spartan';
   static const String monoFamily = 'Space Mono';
+  static const String pixelFamily = 'TenPixel';
+
+  /// 10 Pixel Bold, for the app's name only. The line is as tall as the
+  /// type, as the prototype sets it.
+  static TextStyle pixel({required double size, required Color color}) {
+    return TextStyle(
+      fontFamily: pixelFamily,
+      fontSize: size,
+      height: 1,
+      leadingDistribution: TextLeadingDistribution.even,
+      fontWeight: FontWeight.w700,
+      color: color,
+      decoration: TextDecoration.none,
+    );
+  }
 
   /// League Spartan, the text face. [weight] is 500 or 700, the two weights
   /// the app uses; the font file is variable, so the weight is also set on

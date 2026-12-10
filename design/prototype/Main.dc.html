@@ -182,6 +182,9 @@ const propPhase = p.state ?? 'off';
 const phase = (st.phase != null && st.under === propPhase) ? st.phase : propPhase;
 const base = phase === 'igniting' ? 'starting' : phase;
 const offline = base === 'offline';
+// The setpoint cannot be changed with no connection, nor while the heater
+// cools down: the arrows go grey and do nothing, like the slider.
+const stepLocked = offline || base === 'cooling';
 const isTemp = (p.sets ?? 'temperature') !== 'level';
 const isF = (p.units ?? 'C') === 'F';
 const unit = isF ? '°F' : '°C';
@@ -257,10 +260,10 @@ const err = ERRORS[errIdx];
 const text = {
 off: ['Off', 'Slide the flame right for heat, or the fan left for air only.'],
 fan: ['Fan only', 'Moving air with no heat, at fan level ' + fanLevel + ' of 10. Runs until you stop it.'],
-starting: ['Starting', 'The glow plug is warming. Heat in about 3 minutes.'],
-igniting: ['Igniting', 'Fuel is flowing. Heat in about 2 minutes.'],
+starting: ['Starting', 'The glow plug is warming. Heat in a few minutes.'],
+igniting: ['Igniting', 'Fuel is flowing. Heat in a few minutes.'],
 running: ['Heating', (isTemp ? 'Heating the cabin to ' + target + ' ' + unit + '.' : 'Running at level ' + level + ' of 10.') + ' Runs until you stop it.'],
-cooling: ['Cooling down', 'The fan runs for about 3 minutes. Keep the power connected.'],
+cooling: ['Cooling down', 'The fan runs for a few minutes. Keep the power connected.'],
 fault: ['Error ' + err[0], err[2], err[1]],
 offline: ['Not connected', 'Can’t reach the heater. It carries on as it was, so use its own controller if you need to stop it.']
 }[phase];
@@ -366,7 +369,7 @@ const setDots = [];
 let setCol = Math.floor((11 - (setGlyphs.length * 4 - 1)) / 2);
 setGlyphs.forEach((g) => { put(setDots, g === '-' ? ['...', '...', 'XXX'] : SMALL[g], setCol, 0, 0); setCol += 4; });
 const step = (d) => {
-if (offline) return;
+if (stepLocked) return;
 if (fanMode) this.setState({ fanLevel: Math.min(10, Math.max(1, fanLevel + d)) });
 else if (!isTemp) this.setState({ level: Math.min(10, Math.max(1, level + d)) });
 else if (isF) this.setState({ targetF: Math.min(90, Math.max(46, target + d)) });
@@ -476,11 +479,12 @@ lead: several
 conn: offline
 ? { dot: t.ghost, label: 'Not connected' }
 : (demo ? { dot: t.cool, label: 'Demo heater' } : { dot: t.ok, label: 'Connected' }),
-// The setpoint arrows grey out and stop working with no connection.
-stepInk: offline ? t.ghost : t.ink,
-stepOff: offline,
-stepCursor: offline ? 'default' : 'pointer',
-heaterName: long ? 'Rear cabin heater (Planar 2D)' : 'Van heater',
+// The setpoint arrows grey out and stop working with no connection, and
+// while the heater cools down.
+stepInk: stepLocked ? t.ghost : t.ink,
+stepOff: stepLocked,
+stepCursor: stepLocked ? 'default' : 'pointer',
+heaterName: long ? 'Rear cabin heater (Planar 2D)' : 'Demo heater',
 headline: text[0],
 detail: text[1],
 // On a fault the sentence opens with the heater's own name for the error, in bold.
