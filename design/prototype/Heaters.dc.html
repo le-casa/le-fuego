@@ -23,7 +23,7 @@ body{margin:0}
 
 <a href="{{nav.main}}" style="flex: none; height: 116px; box-sizing: border-box; padding: 0 16px; border-radius: 20px; background: {{t.heatBg}}; color: {{t.ink}}; text-decoration: none; display: flex; align-items: center; gap: 12px">
 <span style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px">
-<span style="padding-top: 3px; font-size: 20px; line-height: 22px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Van heater</span>
+<span style="padding-top: 3px; font-size: 20px; line-height: 22px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Demo heater</span>
 <span style="font-size: 16px; line-height: 20px; font-weight: 700; color: {{t.heat}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Heating to 21 °C</span>
 <span style="display: flex; align-items: center; gap: 6px; font-family: 'Space Mono', ui-monospace, monospace; font-size: 11px; line-height: 14px; letter-spacing: 0.04em; text-transform: uppercase; color: {{t.muted}}">
 <span style="width: 8px; height: 8px; border-radius: 50%; background: {{t.ok}}"></span>
@@ -31,7 +31,7 @@ body{margin:0}
 </span>
 </span>
 <span role="img" aria-label="Cabin 18 °C" style="position: relative; flex: none; width: 88px; height: 40px; color: {{t.ink}}">
-<sc-for list="{{ dots.van }}" as="d" hint-placeholder-count="20">
+<sc-for list="{{ dots.demo }}" as="d" hint-placeholder-count="20">
 <span style="position: absolute; left: {{d.x}}; top: {{d.y}}; width: 7px; height: 7px; border-radius: 50%; background: currentColor"></span>
 </sc-for>
 </span>
@@ -106,7 +106,7 @@ return list;
 return {
 t: t,
 nav: { main: page('MainMany'), add: page('AddHeater') },
-dots: { van: reading('18°'), shop: reading('9°') }
+dots: { demo: reading('18°'), shop: reading('9°') }
 };
 }
 }
