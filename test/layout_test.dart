@@ -1,10 +1,10 @@
 import 'package:aio_cdh_dart/aio_cdh_dart.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lefuego/src/heater/dot_matrix.dart';
 import 'package:lefuego/src/heater/heater_view.dart';
 import 'package:lefuego/src/heater/slide_control.dart';
+import 'package:lefuego/src/heater/tape_scale.dart';
 
 import 'support/harness.dart';
 import 'support/scenes.dart';
@@ -13,31 +13,6 @@ const zones = ['zone-header', 'zone-status', 'zone-cabin', 'zone-readings'];
 
 Rect rectOf(WidgetTester tester, String key) =>
     tester.getRect(find.byKey(ValueKey(key)));
-
-/// Fails when any text on the screen is cut off or wider than its box.
-///
-/// The heater's name is the one text allowed to end in an ellipsis, as in
-/// the prototype: it is the user's own and can be any length.
-void expectNoTextCutOff(WidgetTester tester, String reason, String heaterName) {
-  for (final paragraph in tester.renderObjectList<RenderParagraph>(
-    find.byType(RichText),
-  )) {
-    final text = paragraph.text.toPlainText();
-    if (text == heaterName) continue;
-    expect(
-      paragraph.didExceedMaxLines,
-      isFalse,
-      reason: '"$text" is cut off ($reason)',
-    );
-    if (paragraph.maxLines == 1) {
-      expect(
-        paragraph.getMaxIntrinsicWidth(double.infinity),
-        lessThanOrEqualTo(paragraph.size.width + 0.01),
-        reason: '"$text" is wider than its box ($reason)',
-      );
-    }
-  }
-}
 
 /// Where the lit dots of the painter at [key] are on screen.
 Rect dotBounds(WidgetTester tester, String key) {
@@ -135,7 +110,11 @@ void main() {
             await tester.pump(const Duration(milliseconds: 500));
 
             expect(tester.takeException(), isNull, reason: reason);
-            expectNoTextCutOff(tester, reason, scene.heaterName);
+            expectNoTextCutOff(
+              tester,
+              reason,
+              mayEllipsize: {scene.heaterName},
+            );
 
             // Fixed zones, in order, inside the safe area.
             final rects = {
@@ -219,6 +198,117 @@ void main() {
       }
     }
   }
+
+  group('the tape scale', () {
+    /// The painter the tape is drawn with right now.
+    TapePainter painterOf(WidgetTester tester) =>
+        tester
+                .widget<CustomPaint>(
+                  find.descendant(
+                    of: find.byType(TapeScale),
+                    matching: find.byType(CustomPaint),
+                  ),
+                )
+                .painter!
+            as TapePainter;
+
+    for (final phone in [
+      Phone.iPhone12Mini,
+      Phone.pixel3,
+      Phone.prototype,
+      Phone.large,
+    ]) {
+      for (final unit in TemperatureUnit.values) {
+        testWidgets('no number is cut off at either end on ${phone.name}, '
+            '${unit.symbol}, at any setpoint', (tester) async {
+          final session = StubSession(sampleState(RunPhase.off));
+          await pumpHeaterScreen(tester, session, phone: phone, unit: unit);
+          final size = tester.getSize(find.byType(TapeScale));
+
+          var shown = 0;
+          for (var target = 8.0; target <= 32; target += 0.5) {
+            for (final cabin in [-12.0, 12.0, target]) {
+              session.emit(
+                sampleState(RunPhase.off, target: target, cabin: cabin),
+              );
+              await tester.pump();
+              await tester.pump(const Duration(milliseconds: 500));
+              final painter = painterOf(tester);
+              final spec = painter.spec;
+              final reason = '${phone.name}, set to $target, cabin $cabin';
+
+              for (var v = spec.lo; v <= spec.hi; v++) {
+                if (!spec.showsNumber(v)) continue;
+                final box = painter.numberBox(v, size);
+                final opacity = TapePainter.labelOpacity(
+                  box.center.dy,
+                  size.height,
+                );
+                if (opacity == 0) continue;
+                shown++;
+                // All of the number is on the tape, clear of both ends.
+                expect(box.top, greaterThanOrEqualTo(4), reason: '$v: $reason');
+                expect(
+                  box.bottom,
+                  lessThanOrEqualTo(size.height - 4),
+                  reason: '$v: $reason',
+                );
+              }
+
+              // The number under the marker is always at full strength.
+              expect(
+                TapePainter.labelOpacity(painter.markerY, size.height),
+                1,
+                reason: reason,
+              );
+            }
+          }
+          expect(shown, greaterThan(0));
+        });
+      }
+    }
+
+    testWidgets('on a Pixel 3 at 21 °C the "5" at the bottom is left out', (
+      tester,
+    ) async {
+      // The report: the bottom number of the tape looked clipped. Its tick
+      // is 8 px from the tape's end there, deep in the fade.
+      final session = StubSession(sampleState(RunPhase.off, cabin: 12));
+      await pumpHeaterScreen(tester, session, phone: Phone.pixel3);
+      final size = tester.getSize(find.byType(TapeScale));
+      final painter = painterOf(tester);
+      double opacity(int v) => TapePainter.labelOpacity(
+        painter.numberBox(v, size).center.dy,
+        size.height,
+      );
+      expect(
+        size.height - painter.numberBox(5, size).center.dy,
+        closeTo(8, 0.01),
+      );
+      expect(opacity(5), 0);
+      expect(opacity(10), greaterThan(0.6));
+      expect(opacity(15), 1);
+      expect(opacity(20), 1);
+      expect(opacity(35), greaterThan(0.4));
+    });
+
+    test('a number is at full strength or fading with its tick, never a '
+        'ghost at the edge', () {
+      for (final height in [300.0, 408.0, 422.0, 450.0, 534.0, 700.0]) {
+        for (var y = 0.0; y <= height; y += 0.5) {
+          final label = TapePainter.labelOpacity(y, height);
+          final tick = TapePainter.tickOpacity(y, height);
+          expect(label, lessThanOrEqualTo(tick));
+          final edge = y < height - y ? y : height - y;
+          // Left out wherever its 12 px box, or the 16 px house, would
+          // reach the end of the tape.
+          if (edge < TapePainter.labelMargin) expect(label, 0);
+          if (tick < 0.25) expect(label, 0);
+          if (tick >= 0.35) expect(label, tick);
+        }
+      }
+    });
+  });
 
   testWidgets('the cabin zone takes the height that is left', (tester) async {
     Future<double> zoneHeight(Phone phone) async {

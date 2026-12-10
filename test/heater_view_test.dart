@@ -36,11 +36,11 @@ void main() {
         ),
         RunPhase.selfTest: (
           'Starting',
-          'The glow plug is warming. Heat in about 3 minutes.',
+          'The glow plug is warming. Heat in a few minutes.',
         ),
         RunPhase.igniting: (
           'Igniting',
-          'Fuel is flowing. Heat in about 2 minutes.',
+          'Fuel is flowing. Heat in a few minutes.',
         ),
         RunPhase.running: (
           'Heating',
@@ -48,7 +48,7 @@ void main() {
         ),
         RunPhase.coolingDown: (
           'Cooling down',
-          'The fan runs for about 3 minutes. Keep the power connected.',
+          'The fan runs for a few minutes. Keep the power connected.',
         ),
         RunPhase.ventilating: (
           'Fan only',
@@ -449,6 +449,43 @@ void main() {
       expect(view.body.value, '164 °C');
       expect(view.run.value, '1:58');
       expect(view.altitude.value, '2,140 m');
+    });
+
+    test('the first minute of a run counts in seconds', () {
+      Reading run(Duration t) =>
+          viewOf(sampleState(RunPhase.selfTest), runTime: t).run;
+      // Nothing has run yet: hours and minutes, at zero.
+      expect(run(Duration.zero).value, '0:00');
+      expect(run(const Duration(seconds: 1)).value, '1 s');
+      expect(run(const Duration(seconds: 42, milliseconds: 900)).value, '42 s');
+      expect(run(const Duration(seconds: 42)).spoken, 'Run time: 42 seconds');
+      expect(run(const Duration(seconds: 59)).value, '59 s');
+      expect(run(const Duration(minutes: 1)).value, '0:01');
+      expect(run(const Duration(minutes: 61)).value, '1:01');
+    });
+
+    test('the state in a few words, for the list of heaters', () {
+      expect(viewOf(sampleState(RunPhase.off)).summary, 'Off');
+      expect(viewOf(sampleState(RunPhase.running)).summary, 'Heating to 21 °C');
+      expect(
+        viewOf(sampleState(RunPhase.running, heatingMode: HeatingMode.level))
+            .summary,
+        'Heating at level 6',
+      );
+      expect(viewOf(sampleState(RunPhase.coolingDown)).summary, 'Cooling down');
+      expect(
+        viewOf(
+          sampleState(
+            RunPhase.fault,
+            error: const HeaterError(
+              category: HeaterErrorCategory.flameOut,
+              rawCode: 8,
+              displayCode: 'E08',
+            ),
+          ),
+        ).summary,
+        'Error 08',
+      );
     });
 
     test('missing readings show dashes', () {

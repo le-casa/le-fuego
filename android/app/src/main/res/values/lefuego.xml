@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app's plain background, light theme (the `base` token in
+         lib/src/theme/tokens.dart), and whether the system bars over it
+         take dark icons. values-night has the dark theme's. -->
+    <color name="lefuego_base">#F4F7F8</color>
+    <bool name="lefuego_light_bars">true</bool>
+</resources>

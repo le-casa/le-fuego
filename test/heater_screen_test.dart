@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lefuego/src/debug/dev_gestures.dart';
 import 'package:lefuego/src/heater/dot_matrix.dart';
+import 'package:lefuego/src/heater/heater_screen.dart';
 import 'package:lefuego/src/heater/heater_view.dart';
 import 'package:lefuego/src/heater/slide_control.dart';
 import 'package:lefuego/src/heater/tape_scale.dart';
@@ -77,11 +78,11 @@ void main() {
       ),
       RunPhase.selfTest: (
         'Starting',
-        'The glow plug is warming. Heat in about 3 minutes.',
+        'The glow plug is warming. Heat in a few minutes.',
       ),
       RunPhase.igniting: (
         'Igniting',
-        'Fuel is flowing. Heat in about 2 minutes.',
+        'Fuel is flowing. Heat in a few minutes.',
       ),
       RunPhase.running: (
         'Heating',
@@ -89,7 +90,7 @@ void main() {
       ),
       RunPhase.coolingDown: (
         'Cooling down',
-        'The fan runs for about 3 minutes. Keep the power connected.',
+        'The fan runs for a few minutes. Keep the power connected.',
       ),
       RunPhase.ventilating: (
         'Fan only',
@@ -173,10 +174,82 @@ void main() {
   group('header', () {
     testWidgets('name, demo line and the two icons', (tester) async {
       await pumpHeaterScreen(tester, StubSession(sampleState(RunPhase.off)));
-      expect(find.text('Van heater'), findsOneWidget);
+      expect(find.text('Demo heater'), findsOneWidget);
       expect(find.text('DEMO HEATER'), findsOneWidget);
       expect(semantics('Add a heater'), findsOneWidget);
       expect(semantics('Settings'), findsOneWidget);
+    });
+  });
+
+  group('header buttons', () {
+    Future<List<String>> pump(
+      WidgetTester tester, {
+      required bool several,
+      HeaterLink link = HeaterLink.demo,
+      String? name,
+    }) async {
+      final pressed = <String>[];
+      final session = StubSession(sampleState(RunPhase.off));
+      setPhone(tester, Phone.prototype);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HeaterScreen(
+            session: session,
+            unit: TemperatureUnit.celsius,
+            name: name,
+            link: link,
+            several: several,
+            onLead: () => pressed.add('lead'),
+            onSettings: () => pressed.add('settings'),
+          ),
+        ),
+      );
+      addTearDown(session.close);
+      return pressed;
+    }
+
+    testWidgets('with one heater the left button is a plus', (tester) async {
+      final pressed = await pump(tester, several: false);
+      expect(semantics('Back to all heaters'), findsNothing);
+      await tester.tap(semantics('Add a heater'));
+      await tester.tap(semantics('Settings'));
+      expect(pressed, ['lead', 'settings']);
+      // Both keep a 44 px touch target at the screen's edges.
+      expect(
+        tester.getRect(semantics('Add a heater')),
+        const Rect.fromLTWH(20, 54, 44, 44),
+      );
+      expect(
+        tester.getRect(semantics('Settings')),
+        const Rect.fromLTWH(390 - 20 - 44, 54, 44, 44),
+      );
+    });
+
+    testWidgets('with several it is a back chevron to all heaters', (
+      tester,
+    ) async {
+      final pressed = await pump(tester, several: true);
+      expect(semantics('Add a heater'), findsNothing);
+      await tester.tap(semantics('Back to all heaters'));
+      expect(pressed, ['lead']);
+      expect(
+        tester.getRect(semantics('Back to all heaters')),
+        const Rect.fromLTWH(20, 54, 44, 44),
+      );
+    });
+
+    testWidgets('the saved name is shown, and what the heater is', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        several: false,
+        link: HeaterLink.simulated,
+        name: 'Workshop',
+      );
+      expect(find.text('Workshop'), findsOneWidget);
+      expect(find.text('Demo heater'), findsNothing);
+      expect(find.text('SIMULATED HEATER'), findsOneWidget);
     });
   });
 

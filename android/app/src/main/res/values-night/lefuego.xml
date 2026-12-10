@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app's plain background, dark theme, with light icons on the
+         system bars. -->
+    <color name="lefuego_base">#10171C</color>
+    <bool name="lefuego_light_bars">false</bool>
+</resources>

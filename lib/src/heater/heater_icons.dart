@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
-/// The screen's line icons, drawn as paths with a round two-unit stroke.
+/// The app's line icons, drawn as paths with a round stroke, two units
+/// wide unless the icon says otherwise.
 ///
 /// Each icon is the prototype's SVG path, written out as [Path] calls, so
 /// no SVG package is needed. The flame is from Lucide (ISC licence, see
@@ -16,14 +17,58 @@ enum HeaterIcon {
   chevronsLeft(20),
   chevronsRight(20),
   flame(24),
-  fan(24);
+  fan(24),
+  back(24),
+  chevronRight(16),
+  backspace(28),
+  plusSmall(20, stroke: 2.5);
 
-  const HeaterIcon(this.viewBox);
+  const HeaterIcon(this.viewBox, {this.stroke = 2});
 
   /// The side of the square the path is drawn in.
   final double viewBox;
 
+  /// The width of the line, in the path's own units.
+  final double stroke;
+
   Path get path => switch (this) {
+    // The back chevron, left of centre like the plus.
+    HeaterIcon.back =>
+      Path()
+        ..moveTo(10, 5)
+        ..relativeLineTo(-7, 7)
+        ..relativeLineTo(7, 7),
+    HeaterIcon.chevronRight =>
+      Path()
+        ..moveTo(6, 3)
+        ..relativeLineTo(5, 5)
+        ..relativeLineTo(-5, 5),
+    HeaterIcon.backspace =>
+      Path()
+        ..moveTo(10, 6)
+        ..relativeLineTo(13, 0)
+        ..relativeArcToPoint(
+          const Offset(2, 2),
+          radius: const Radius.circular(2),
+        )
+        ..relativeLineTo(0, 12)
+        ..relativeArcToPoint(
+          const Offset(-2, 2),
+          radius: const Radius.circular(2),
+        )
+        ..lineTo(10, 22)
+        ..relativeLineTo(-7, -8)
+        ..close()
+        ..moveTo(13, 11)
+        ..relativeLineTo(6, 6)
+        ..moveTo(19, 11)
+        ..relativeLineTo(-6, 6),
+    HeaterIcon.plusSmall =>
+      Path()
+        ..moveTo(10, 4)
+        ..relativeLineTo(0, 12)
+        ..moveTo(4, 10)
+        ..relativeLineTo(12, 0),
     // Sits left of centre in its box so it lines up with the screen edge.
     HeaterIcon.plus =>
       Path()
@@ -222,7 +267,7 @@ class HeaterIconPainter extends CustomPainter {
         icon.path,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
+          ..strokeWidth = icon.stroke
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round
           ..color = color,

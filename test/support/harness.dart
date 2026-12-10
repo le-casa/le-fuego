@@ -4,10 +4,18 @@ import 'dart:io';
 import 'package:aio_cdh_dart/aio_cdh_dart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lefuego/src/app/app.dart';
+import 'package:lefuego/src/app/app_model.dart';
+import 'package:lefuego/src/app/saved_heater.dart';
+import 'package:lefuego/src/bluetooth/bluetooth_access.dart';
+import 'package:lefuego/src/bluetooth/heater_scanner.dart';
 import 'package:lefuego/src/debug/dev_gestures.dart';
 import 'package:lefuego/src/heater/heater_screen.dart';
 import 'package:lefuego/src/heater/heater_view.dart';
+import 'package:lefuego/src/ui/kit.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Loads the app's real fonts, so text in tests is as wide as on a phone.
 /// Without this, tests measure every glyph as a square.
@@ -21,6 +29,7 @@ Future<void> loadAppFonts() async {
     await loader.load();
   }
 
+  await load('TenPixel', ['10Pixel-Bold.ttf']);
   await load('League Spartan', ['LeagueSpartan-VariableFont_wght.ttf']);
   await load('Space Mono', ['SpaceMono-Regular.ttf', 'SpaceMono-Bold.ttf']);
 }
@@ -40,6 +49,14 @@ class Phone {
 
   /// Pixel 3: 393 x 786 dp, status bar and three-button navigation bar.
   static const pixel3 = Phone('Pixel 3', Size(393, 786), top: 24, bottom: 48);
+
+  /// A large phone: 430 x 932 points, as an iPhone Pro Max.
+  static const large = Phone(
+    'large phone',
+    Size(430, 932),
+    top: 59,
+    bottom: 34,
+  );
 
   /// The size the prototype is drawn at, with its stand-in insets.
   static const prototype = Phone(
@@ -63,7 +80,7 @@ class StubSession implements HeaterSession {
     this.capabilities = FakeHeater.defaultCapabilities,
     this.description = const HeaterDescription(
       family: 'stub',
-      displayName: 'Van heater',
+      displayName: 'Demo heater',
     ),
   });
 
@@ -136,16 +153,7 @@ Future<void> pumpHeaterScreen(
   VoidCallback? onDebugToggleUnit,
   Key? boundaryKey,
 }) async {
-  tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = phone.size;
-  tester.view.padding = FakeViewPadding(top: phone.top, bottom: phone.bottom);
-  tester.view.viewPadding = FakeViewPadding(
-    top: phone.top,
-    bottom: phone.bottom,
-  );
-  tester.platformDispatcher.platformBrightnessTestValue = brightness;
-  addTearDown(tester.view.reset);
-  addTearDown(tester.platformDispatcher.clearAllTestValues);
+  setPhone(tester, phone, brightness: brightness);
 
   await tester.pumpWidget(
     _Host(
@@ -157,7 +165,7 @@ Future<void> pumpHeaterScreen(
           child: HeaterScreen(
             session: session,
             unit: unit,
-            demo: true,
+            link: HeaterLink.demo,
             now: now ?? DateTime.now,
             devGestures: devGestures,
             onDebugFault: onDebugFault,
@@ -196,4 +204,193 @@ String sentenceText(WidgetTester tester) {
     find.byKey(const ValueKey('status-sentence')),
   );
   return text.textSpan!.toPlainText();
+}
+
+/// Makes the test's screen [phone], in light or dark.
+void setPhone(
+  WidgetTester tester,
+  Phone phone, {
+  Brightness brightness = Brightness.light,
+}) {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = phone.size;
+  tester.view.padding = FakeViewPadding(top: phone.top, bottom: phone.bottom);
+  tester.view.viewPadding = FakeViewPadding(
+    top: phone.top,
+    bottom: phone.bottom,
+  );
+  tester.platformDispatcher.platformBrightnessTestValue = brightness;
+  addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearAllTestValues);
+}
+
+/// Bluetooth access that gives a fixed answer and counts how often it was
+/// asked.
+class FixedBluetoothAccess implements BluetoothAccess {
+  FixedBluetoothAccess(this.allowed);
+
+  final bool allowed;
+  int asked = 0;
+
+  @override
+  Future<bool> request() async {
+    asked++;
+    return allowed;
+  }
+}
+
+/// A saved demo heater, and a saved simulated heater, as the app stores
+/// them.
+const savedDemo = SavedHeater(
+  id: AppModel.demoId,
+  name: AppModel.demoName,
+  kind: HeaterKind.demo,
+);
+const savedSimulated = SavedHeater(
+  id: 'sim-1',
+  name: 'SIM-HEATER-1',
+  kind: HeaterKind.simulated,
+  pin: '1234',
+);
+
+const savedWorkshop = SavedHeater(
+  id: 'sim-2',
+  name: 'Workshop',
+  kind: HeaterKind.simulated,
+  pin: '0000',
+);
+
+/// The phone's preferences holding [heaters], as a restart would find
+/// them.
+Map<String, Object> storedHeaters(List<SavedHeater> heaters) => {
+  'heaters':
+      '[${heaters.map((h) => '{"id":"${h.id}","name":"${h.name}",'
+          '"kind":"${h.kind.name}"${h.pin == null ? '' : ',"pin":"${h.pin}"'}}').join(',')}]',
+};
+
+/// An app model on preferences holding [stored]. Its heaters are
+/// [StubSession]s in [states] (off when not given), so nothing ticks, and
+/// the links it is asked to open are collected in [opened].
+Future<AppModel> makeModel({
+  Map<String, Object> stored = const {},
+  HeaterScanner scanner = const SimulatedScanner(
+    step: Duration(milliseconds: 100),
+  ),
+  BluetoothAccess bluetooth = const NoBluetoothAccess(),
+  Map<String, HeaterState> states = const {},
+  List<Uri>? opened,
+  bool simulated = false,
+}) async {
+  SharedPreferences.setMockInitialValues(stored);
+  return AppModel(
+    preferences: await SharedPreferences.getInstance(),
+    scanner: scanner,
+    bluetooth: bluetooth,
+    openSession: simulated
+        ? null
+        : (heater) => StubSession(
+            states[heater.id] ?? sampleState(RunPhase.off),
+            description: HeaterDescription(
+              family: 'stub',
+              displayName: heater.name,
+            ),
+          ),
+    openLink: (url) async {
+      opened?.add(url);
+      return true;
+    },
+  );
+}
+
+/// Shows the whole app on [model], and takes it down with the test so the
+/// heaters' sessions are closed.
+Future<void> pumpApp(
+  WidgetTester tester,
+  AppModel model, {
+  Phone phone = Phone.prototype,
+  Brightness brightness = Brightness.light,
+  Key? boundaryKey,
+}) async {
+  setPhone(tester, phone, brightness: brightness);
+  await tester.pumpWidget(
+    _ModelHost(
+      model: model,
+      child: RepaintBoundary(
+        key: boundaryKey,
+        child: LeFuegoApp(model: model),
+      ),
+    ),
+  );
+}
+
+/// Disposes the model, and with it the heaters' sessions and their timers,
+/// when the test's widget tree goes away.
+class _ModelHost extends StatefulWidget {
+  const _ModelHost({required this.model, required this.child});
+
+  final AppModel model;
+  final Widget child;
+
+  @override
+  State<_ModelHost> createState() => _ModelHostState();
+}
+
+class _ModelHostState extends State<_ModelHost> {
+  @override
+  void dispose() {
+    widget.model.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Lets a screen change finish: the page transition and anything the new
+/// screen starts.
+Future<void> settle(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 600));
+}
+
+/// Fails when any text on the screen is cut off or wider than its box.
+///
+/// Texts in [mayEllipsize] are the user's own (a heater's name) and can be
+/// any length, so those may end in an ellipsis, as in the prototype.
+void expectNoTextCutOff(
+  WidgetTester tester,
+  String reason, {
+  Set<String> mayEllipsize = const {},
+}) {
+  for (final paragraph in tester.renderObjectList<RenderParagraph>(
+    find.byType(RichText),
+  )) {
+    final text = paragraph.text.toPlainText();
+    if (mayEllipsize.contains(text)) continue;
+    expect(
+      paragraph.didExceedMaxLines,
+      isFalse,
+      reason: '"$text" is cut off ($reason)',
+    );
+    if (paragraph.maxLines == 1) {
+      expect(
+        paragraph.getMaxIntrinsicWidth(double.infinity),
+        lessThanOrEqualTo(paragraph.size.width + 0.01),
+        reason: '"$text" is wider than its box ($reason)',
+      );
+    }
+  }
+}
+
+/// Fails when anything that can be tapped is smaller than 44 px either
+/// way.
+void expectTouchTargets(WidgetTester tester, String reason) {
+  for (final element in find.byType(Tappable).evaluate()) {
+    final size = (element.renderObject! as RenderBox).size;
+    expect(
+      size.shortestSide,
+      greaterThanOrEqualTo(44),
+      reason: 'a $size touch target ($reason)',
+    );
+  }
 }

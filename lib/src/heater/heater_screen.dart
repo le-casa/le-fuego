@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:aio_cdh_dart/aio_cdh_dart.dart';
 import 'package:flutter/semantics.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../debug/dev_gestures.dart';
+import '../theme/system_bars.dart';
 import '../theme/tokens.dart';
 import 'dot_matrix.dart';
 import 'heater_icons.dart';
@@ -13,6 +13,25 @@ import 'heater_view.dart';
 import 'run_clock.dart';
 import 'slide_control.dart';
 import 'tape_scale.dart';
+
+/// What is at the other end of a heater screen. The line under the
+/// heater's name says which, so a simulated heater is never taken for a
+/// real one.
+enum HeaterLink {
+  /// A real heater over Bluetooth.
+  real('Connected'),
+
+  /// The demo heater every build has.
+  demo('Demo heater'),
+
+  /// A simulated heater from the developer scanner.
+  simulated('Simulated heater');
+
+  const HeaterLink(this.label);
+
+  /// The line under the heater's name.
+  final String label;
+}
 
 /// The main screen for one heater.
 ///
@@ -25,7 +44,12 @@ class HeaterScreen extends StatefulWidget {
     super.key,
     required this.session,
     required this.unit,
-    this.demo = false,
+    this.name,
+    this.link = HeaterLink.real,
+    this.several = false,
+    this.onLead,
+    this.onSettings,
+    this.clock,
     this.now = DateTime.now,
     this.devGestures = devGesturesEnabled,
     this.onDebugFault,
@@ -37,11 +61,31 @@ class HeaterScreen extends StatefulWidget {
 
   final TemperatureUnit unit;
 
-  /// Whether [session] is the simulated demo heater; the line under the
-  /// heater's name says so.
-  final bool demo;
+  /// The heater's name as the user saved it. Without one the heater's own
+  /// name is shown.
+  final String? name;
 
-  /// The clock the run time is counted on.
+  /// What [session] is: a real heater, the demo heater or a simulated one.
+  final HeaterLink link;
+
+  /// Whether two or more heaters are saved. The header then leads with a
+  /// back chevron to the list of them, instead of a plus.
+  final bool several;
+
+  /// Called by the header's left button: back to all heaters when there
+  /// are [several], add a heater otherwise.
+  final VoidCallback? onLead;
+
+  /// Called by the gear.
+  final VoidCallback? onSettings;
+
+  /// The run clock to show. It outlives the screen when the caller keeps
+  /// it, so the run time is still known after a visit to another screen.
+  /// Without one the screen counts on a clock of its own.
+  final RunClock? clock;
+
+  /// The clock the run time is counted on, when the screen keeps its own
+  /// [RunClock].
   final DateTime Function() now;
 
   /// Whether the two developer gestures below are live. They exist only
@@ -76,7 +120,8 @@ class _HeaterScreenState extends State<HeaterScreen> {
   @override
   void didUpdateWidget(HeaterScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.session, widget.session)) {
+    if (!identical(oldWidget.session, widget.session) ||
+        !identical(oldWidget.clock, widget.clock)) {
       _detach();
       _attach();
     }
@@ -91,7 +136,7 @@ class _HeaterScreenState extends State<HeaterScreen> {
   void _attach() {
     final session = widget.session;
     _state = session.state;
-    _clock = RunClock(_state.phase, now: widget.now);
+    _clock = widget.clock ?? RunClock(_state.phase, now: widget.now);
     _changes = session.states.listen((next) {
       _clock.update(next.phase);
       _syncRefresh();
@@ -147,19 +192,9 @@ class _HeaterScreenState extends State<HeaterScreen> {
       if (command != null) unawaited(_send(command));
     }
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value:
-          (t.brightness == Brightness.dark
-                  ? SystemUiOverlayStyle.light
-                  : SystemUiOverlayStyle.dark)
-              .copyWith(
-                statusBarColor: const Color(0x00000000),
-                systemNavigationBarColor: look.background(t),
-                systemNavigationBarIconBrightness:
-                    t.brightness == Brightness.dark
-                    ? Brightness.light
-                    : Brightness.dark,
-              ),
+    return SystemBars(
+      tokens: t,
+      background: look.background(t),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 400),
         curve: Curves.ease,
@@ -178,8 +213,12 @@ class _HeaterScreenState extends State<HeaterScreen> {
                     key: const ValueKey('zone-header'),
                     child: _Header(
                       tokens: t,
-                      name: widget.session.description.displayName,
-                      demo: widget.demo,
+                      name:
+                          widget.name ?? widget.session.description.displayName,
+                      link: widget.link,
+                      several: widget.several,
+                      onLead: widget.onLead,
+                      onSettings: widget.onSettings,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -237,28 +276,39 @@ class _HeaterScreenState extends State<HeaterScreen> {
   }
 }
 
-/// Plus on the left, the heater's name over its connection line, gear on
-/// the right. The two icons do nothing yet.
+/// Plus or back chevron on the left, the heater's name over its connection
+/// line, gear on the right.
 class _Header extends StatelessWidget {
-  const _Header({required this.tokens, required this.name, required this.demo});
+  const _Header({
+    required this.tokens,
+    required this.name,
+    required this.link,
+    required this.several,
+    required this.onLead,
+    required this.onSettings,
+  });
 
   final LeFuegoTokens tokens;
   final String name;
-  final bool demo;
+  final HeaterLink link;
+  final bool several;
+  final VoidCallback? onLead;
+  final VoidCallback? onSettings;
 
   @override
   Widget build(BuildContext context) {
     final t = tokens;
-    final connection = demo ? 'Demo heater' : 'Connected';
+    final connection = link.label;
     return SizedBox(
       height: 44,
       child: Row(
         children: [
           _HeaderIcon(
-            icon: HeaterIcon.plus,
-            label: 'Add a heater',
+            icon: several ? HeaterIcon.back : HeaterIcon.plus,
+            label: several ? 'Back to all heaters' : 'Add a heater',
             alignment: Alignment.centerLeft,
             color: t.ink,
+            onPressed: onLead,
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -291,7 +341,7 @@ class _Header extends StatelessWidget {
                       height: 8,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: demo ? t.cool : t.ok,
+                        color: link == HeaterLink.real ? t.ok : t.cool,
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -318,6 +368,7 @@ class _Header extends StatelessWidget {
             label: 'Settings',
             alignment: Alignment.centerRight,
             color: t.ink,
+            onPressed: onSettings,
           ),
         ],
       ),
@@ -331,27 +382,35 @@ class _HeaderIcon extends StatelessWidget {
     required this.label,
     required this.alignment,
     required this.color,
+    required this.onPressed,
   });
 
   final HeaterIcon icon;
   final String label;
   final Alignment alignment;
   final Color color;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    // A button that leads nowhere yet, so it is announced as unavailable.
+    final onPressed = this.onPressed;
     return Semantics(
       container: true,
       button: true,
-      enabled: false,
+      enabled: onPressed != null,
       label: label,
-      child: SizedBox(
-        width: 44,
-        height: 44,
-        child: Align(
-          alignment: alignment,
-          child: HeaterIconView(icon, size: 24, color: color),
+      onTap: onPressed,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onPressed,
+        excludeFromSemantics: true,
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Align(
+            alignment: alignment,
+            child: HeaterIconView(icon, size: 24, color: color),
+          ),
         ),
       ),
     );

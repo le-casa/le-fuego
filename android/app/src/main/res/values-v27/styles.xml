@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Theme applied to the Android Window while the process is starting when the OS's Dark Mode setting is off -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <!-- Show a splash screen on the activity. Automatically removed when
+             the Flutter engine draws its first frame -->
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:windowLightStatusBar">@bool/lefuego_light_bars</item>
+        <!-- The navigation bar is the app's background, with buttons that
+             stand out from it. Dark buttons need Android 8.1, so this file
+             is for API 27 and up; older versions keep the black bar. -->
+        <item name="android:navigationBarColor">@color/lefuego_base</item>
+        <item name="android:windowLightNavigationBar">@bool/lefuego_light_bars</item>
+    </style>
+    <!-- Theme applied to the Android Window as soon as the process has started.
+         This theme determines the color of the Android Window while your
+         Flutter UI initializes, as well as behind your Flutter UI while its
+         running.
+
+         This Theme is only used starting with V2 of Flutter's Android embedding.
+
+         The system bars start in the app's own colours here; once Flutter
+         draws, each screen sets them (lib/src/theme/system_bars.dart). -->
+    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@color/lefuego_base</item>
+        <item name="android:windowLightStatusBar">@bool/lefuego_light_bars</item>
+        <!-- The navigation bar is the app's background, with buttons that
+             stand out from it. Dark buttons need Android 8.1, so this file
+             is for API 27 and up; older versions keep the black bar. -->
+        <item name="android:navigationBarColor">@color/lefuego_base</item>
+        <item name="android:windowLightNavigationBar">@bool/lefuego_light_bars</item>
+    </style>
+</resources>
