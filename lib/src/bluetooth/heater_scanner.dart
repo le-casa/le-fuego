@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import '../debug/dev_gestures.dart';
-
 /// How strong a found heater's signal is, as one to three bars.
 enum SignalStrength {
   weak(1),
@@ -22,10 +20,11 @@ class FoundHeater {
     required this.signal,
     this.simulated = false,
     this.needsPin = true,
+    this.family,
   });
 
-  /// What tells this heater from every other. For a real heater it will
-  /// be the identifier the phone gives its Bluetooth device.
+  /// What tells this heater from every other. For a real heater it is the
+  /// identifier the phone gives its Bluetooth device.
   final String id;
 
   /// The name the heater advertises.
@@ -42,13 +41,33 @@ class FoundHeater {
 
   /// Whether the heater's PIN is asked for before it is added.
   final bool needsPin;
+
+  /// The protocol family the heater was recognised as, for a real heater.
+  /// Null for a simulated one.
+  final String? family;
+
+  @override
+  bool operator ==(Object other) =>
+      other is FoundHeater &&
+      other.id == id &&
+      other.name == name &&
+      other.note == note &&
+      other.signal == signal &&
+      other.simulated == simulated &&
+      other.needsPin == needsPin &&
+      other.family == family;
+
+  @override
+  int get hashCode =>
+      Object.hash(id, name, note, signal, simulated, needsPin, family);
 }
 
 /// The search for heaters nearby.
 ///
-/// The app has no Bluetooth plugin yet. Until it does, a plain release
-/// build has [NoScanner], which finds nothing and says it cannot search,
-/// and a debug or LEFUEGO_DEV build has [SimulatedScanner].
+/// The real one is `RadioBluetooth`, over the app's Bluetooth plugin.
+/// [SimulatedScanner] finds two made-up heaters, and [WithSimulated] adds
+/// them to a real search in a debug or LEFUEGO_DEV build. [NoScanner] is
+/// for a build with no radio at all.
 abstract interface class HeaterScanner {
   /// Whether this build can search at all. When it cannot, the Add a
   /// heater screen says so instead of looking busy.
@@ -60,8 +79,8 @@ abstract interface class HeaterScanner {
   Stream<List<FoundHeater>> search();
 }
 
-/// The scanner of a plain release build: it cannot search and finds
-/// nothing, so no screen shows hardware that is not there.
+/// A scanner with no radio behind it: it cannot search and finds nothing,
+/// so no screen shows hardware that is not there.
 class NoScanner implements HeaterScanner {
   const NoScanner();
 
@@ -124,6 +143,51 @@ class SimulatedScanner implements HeaterScanner {
   }
 }
 
-/// The scanner a build has until there is a Bluetooth plugin.
-HeaterScanner defaultScanner() =>
-    devGesturesEnabled ? const SimulatedScanner() : const NoScanner();
+/// A real search with the simulated heaters listed after whatever it
+/// finds. Debug builds and LEFUEGO_DEV builds only: the flow with several
+/// heaters can then be tried with no hardware, and each simulated heater
+/// is labelled as one.
+class WithSimulated implements HeaterScanner {
+  const WithSimulated(this.real, {this.simulated = const SimulatedScanner()});
+
+  final HeaterScanner real;
+  final SimulatedScanner simulated;
+
+  @override
+  bool get canSearch => true;
+
+  @override
+  Stream<List<FoundHeater>> search() {
+    late final StreamController<List<FoundHeater>> out;
+    final subscriptions = <StreamSubscription<List<FoundHeater>>>[];
+    var found = const <FoundHeater>[];
+    var made = const <FoundHeater>[];
+    var open = 2;
+    void done() {
+      if (--open == 0) out.close();
+    }
+
+    out = StreamController<List<FoundHeater>>(
+      onListen: () {
+        subscriptions.add(
+          real.search().listen((heaters) {
+            found = heaters;
+            out.add([...found, ...made]);
+          }, onDone: done),
+        );
+        subscriptions.add(
+          simulated.search().listen((heaters) {
+            made = heaters;
+            out.add([...found, ...made]);
+          }, onDone: done),
+        );
+      },
+      onCancel: () {
+        for (final subscription in subscriptions) {
+          unawaited(subscription.cancel());
+        }
+      },
+    );
+    return out.stream;
+  }
+}

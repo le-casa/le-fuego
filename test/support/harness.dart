@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:aio_cdh_dart/aio_cdh_dart.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
@@ -10,10 +11,13 @@ import 'package:lefuego/src/app/app.dart';
 import 'package:lefuego/src/app/app_model.dart';
 import 'package:lefuego/src/app/saved_heater.dart';
 import 'package:lefuego/src/bluetooth/bluetooth_access.dart';
+import 'package:lefuego/src/bluetooth/heater_connector.dart';
+import 'package:lefuego/src/bluetooth/heater_driver.dart';
 import 'package:lefuego/src/bluetooth/heater_scanner.dart';
 import 'package:lefuego/src/debug/dev_gestures.dart';
 import 'package:lefuego/src/heater/heater_screen.dart';
 import 'package:lefuego/src/heater/heater_view.dart';
+import 'package:lefuego/src/heater/run_clock.dart';
 import 'package:lefuego/src/ui/kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -93,7 +97,24 @@ class StubSession implements HeaterSession {
   final List<HeaterCommand> sent = [];
   final StreamController<HeaterState> _controller =
       StreamController<HeaterState>.broadcast(sync: true);
+  final StreamController<HeaterLink> _links =
+      StreamController<HeaterLink>.broadcast(sync: true);
   HeaterState _state;
+  HeaterLink _link = HeaterLink.connected;
+
+  /// What [send] throws instead of recording the command, when set.
+  Object? failWith;
+
+  @override
+  HeaterLink get link => _link;
+
+  @override
+  Stream<HeaterLink> get linkChanges => _links.stream;
+
+  void setLink(HeaterLink next) {
+    _link = next;
+    _links.add(next);
+  }
 
   @override
   HeaterState get state => _state;
@@ -107,10 +128,17 @@ class StubSession implements HeaterSession {
   }
 
   @override
-  Future<void> send(HeaterCommand command) async => sent.add(command);
+  Future<void> send(HeaterCommand command) async {
+    final failure = failWith;
+    if (failure != null) throw failure;
+    sent.add(command);
+  }
 
   @override
-  Future<void> close() => _controller.close();
+  Future<void> close() async {
+    await _controller.close();
+    await _links.close();
+  }
 }
 
 /// A state with every reading present, as the simulated heater reports it.
@@ -152,6 +180,12 @@ Future<void> pumpHeaterScreen(
   VoidCallback? onDebugFault,
   VoidCallback? onDebugToggleUnit,
   Key? boundaryKey,
+  HeaterSource source = HeaterSource.demo,
+  ValueListenable<LinkProblem?>? problem,
+  TemperatureUnit? Function()? heaterUnit,
+  ErrorMeanings errorMeanings = ErrorMeanings.established,
+  String? name,
+  RunClock? clock,
 }) async {
   setPhone(tester, phone, brightness: brightness);
 
@@ -165,7 +199,12 @@ Future<void> pumpHeaterScreen(
           child: HeaterScreen(
             session: session,
             unit: unit,
-            link: HeaterLink.demo,
+            name: name,
+            source: source,
+            problem: problem,
+            heaterUnit: heaterUnit,
+            errorMeanings: errorMeanings,
+            clock: clock,
             now: now ?? DateTime.now,
             devGestures: devGestures,
             onDebugFault: onDebugFault,
@@ -227,16 +266,21 @@ void setPhone(
 /// Bluetooth access that gives a fixed answer and counts how often it was
 /// asked.
 class FixedBluetoothAccess implements BluetoothAccess {
-  FixedBluetoothAccess(this.allowed);
+  FixedBluetoothAccess(this.answer);
 
-  final bool allowed;
+  /// What the phone says. A test may change it between two requests.
+  BluetoothAnswer answer;
   int asked = 0;
+  int settingsOpened = 0;
 
   @override
-  Future<bool> request() async {
+  Future<BluetoothAnswer> request() async {
     asked++;
-    return allowed;
+    return answer;
   }
+
+  @override
+  Future<void> openSettings() async => settingsOpened++;
 }
 
 /// A saved demo heater, and a saved simulated heater, as the app stores
@@ -265,7 +309,8 @@ const savedWorkshop = SavedHeater(
 Map<String, Object> storedHeaters(List<SavedHeater> heaters) => {
   'heaters':
       '[${heaters.map((h) => '{"id":"${h.id}","name":"${h.name}",'
-          '"kind":"${h.kind.name}"${h.pin == null ? '' : ',"pin":"${h.pin}"'}}').join(',')}]',
+          '"kind":"${h.kind.name}"${h.pin == null ? '' : ',"pin":"${h.pin}"'}'
+          '${h.family == null ? '' : ',"family":"${h.family}"'}}').join(',')}]',
 };
 
 /// An app model on preferences holding [stored]. Its heaters are
@@ -277,6 +322,7 @@ Future<AppModel> makeModel({
     step: Duration(milliseconds: 100),
   ),
   BluetoothAccess bluetooth = const NoBluetoothAccess(),
+  HeaterConnector connector = const NoConnector(),
   Map<String, HeaterState> states = const {},
   List<Uri>? opened,
   bool simulated = false,
@@ -286,6 +332,7 @@ Future<AppModel> makeModel({
     preferences: await SharedPreferences.getInstance(),
     scanner: scanner,
     bluetooth: bluetooth,
+    connector: connector,
     openSession: simulated
         ? null
         : (heater) => StubSession(

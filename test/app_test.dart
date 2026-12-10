@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lefuego/src/app/app_model.dart';
 import 'package:lefuego/src/app/routes.dart';
 import 'package:lefuego/src/app/saved_heater.dart';
+import 'package:lefuego/src/bluetooth/bluetooth_access.dart';
 import 'package:lefuego/src/bluetooth/heater_scanner.dart';
 import 'package:lefuego/src/heater/heater_screen.dart';
 import 'package:lefuego/src/heater/heater_view.dart';
@@ -68,7 +69,7 @@ void main() {
     testWidgets('with no heater saved the app opens on the welcome screen', (
       tester,
     ) async {
-      final bluetooth = FixedBluetoothAccess(true);
+      final bluetooth = FixedBluetoothAccess(BluetoothAnswer.allowed);
       final model = await makeModel(bluetooth: bluetooth);
       await pumpApp(tester, model);
       expect(find.byType(WelcomeScreen), findsOneWidget);
@@ -88,7 +89,7 @@ void main() {
     testWidgets('the demo heater is one tap away and asks for no PIN', (
       tester,
     ) async {
-      final bluetooth = FixedBluetoothAccess(true);
+      final bluetooth = FixedBluetoothAccess(BluetoothAnswer.allowed);
       final model = await makeModel(bluetooth: bluetooth);
       await pumpApp(tester, model);
       await tap(tester, find.text('Try a demo heater instead'));
@@ -102,11 +103,16 @@ void main() {
     });
 
     testWidgets('a refused Bluetooth request is said plainly', (tester) async {
-      final model = await makeModel(bluetooth: FixedBluetoothAccess(false));
+      final bluetooth = FixedBluetoothAccess(BluetoothAnswer.denied);
+      final model = await makeModel(bluetooth: bluetooth);
       await pumpApp(tester, model);
       await tap(tester, find.text('Allow Bluetooth'));
-      expect(find.text('Bluetooth is off'), findsOneWidget);
+      expect(find.text('Not allowed'), findsOneWidget);
+      expect(find.text('Searching'), findsNothing);
       expect(find.text('SIM-HEATER-1'), findsNothing);
+      // The way to put it right is one tap away.
+      await tap(tester, find.text("Open the phone's settings"));
+      expect(bluetooth.settingsOpened, 1);
       // The demo heater still works.
       await tap(tester, find.text('Demo heater'));
       expect(find.byType(HeaterScreen), findsOneWidget);

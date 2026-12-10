@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../app/app_model.dart';
 import '../app/saved_heater.dart';
+import '../heater/heater_screen.dart';
 import '../heater/heater_view.dart';
 import '../theme/tokens.dart';
 import '../ui/kit.dart';
@@ -17,7 +18,12 @@ import '../ui/kit.dart';
 /// control and nothing else yet, so the rest of the heating section and
 /// service mode are drawn as the prototype has them but in the locked
 /// colours, do nothing, and a line under the section says so.
-class SettingsScreen extends StatelessWidget {
+///
+/// The control switch itself is locked whenever the heater could not take
+/// it: while it is not connected, and while it does not report which of
+/// the two it is in. If a switch still does not go through, the line under
+/// the section says so for a moment.
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     required this.heater,
@@ -25,6 +31,7 @@ class SettingsScreen extends StatelessWidget {
     required this.unit,
     required this.appearance,
     required this.onBack,
+    this.source = HeaterSource.demo,
     required this.onName,
     required this.onPin,
     required this.onUnit,
@@ -35,6 +42,9 @@ class SettingsScreen extends StatelessWidget {
 
   final SavedHeater heater;
   final HeaterSession session;
+
+  /// What [session] is: a real heater, the demo heater or a simulated one.
+  final HeaterSource source;
   final TemperatureUnit unit;
   final Appearance appearance;
   final VoidCallback onBack;
@@ -47,24 +57,64 @@ class SettingsScreen extends StatelessWidget {
   /// Called once the user has confirmed.
   final VoidCallback onForget;
 
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  /// What to say about a control switch that did not go through, for a few
+  /// seconds.
+  CommandNotice? _notice;
+  Timer? _noticeTimer;
+
+  HeaterSession get session => widget.session;
+
+  @override
+  void dispose() {
+    _noticeTimer?.cancel();
+    super.dispose();
+  }
+
+  /// Sends [command] once. It is not sent again from here.
   Future<void> _send(HeaterCommand command) async {
     try {
       await session.send(command);
-    } on CommandRejectedException catch (e) {
-      debugPrint('$e');
+      _showNotice(null);
+    } on Object catch (e) {
+      debugPrint('$command: $e');
+      _showNotice(commandNotice(command, e));
+    }
+  }
+
+  void _showNotice(CommandNotice? notice) {
+    _noticeTimer?.cancel();
+    _noticeTimer = null;
+    if (!mounted || (notice == null && _notice == null)) return;
+    setState(() => _notice = notice);
+    if (notice != null) {
+      _noticeTimer = Timer(const Duration(seconds: 6), () => _showNotice(null));
     }
   }
 
   Future<void> _confirmForget(BuildContext context) async {
-    final yes = await showForgetDialog(context, heater.name);
-    if (yes) onForget();
+    final yes = await showForgetDialog(context, widget.heater.name);
+    if (yes) widget.onForget();
   }
 
   @override
   Widget build(BuildContext context) {
     final t = tokensOf(context);
     final bottom = MediaQuery.viewPaddingOf(context).bottom;
-    final bothModes = session.capabilities.heatingModes.length == 2;
+    final heater = widget.heater;
+    final unit = widget.unit;
+    final appearance = widget.appearance;
+    final onBack = widget.onBack;
+    final onName = widget.onName;
+    final onPin = widget.onPin;
+    final onUnit = widget.onUnit;
+    final onAppearance = widget.onAppearance;
+    final onAbout = widget.onAbout;
+    final notice = _notice;
     return ScreenFrame(
       padBottom: false,
       child: Column(
@@ -135,18 +185,29 @@ class SettingsScreen extends StatelessWidget {
                   children: [
                     CardRow(
                       label: 'Control',
-                      trailing: StreamBuilder<HeaterState>(
-                        stream: session.states,
-                        initialData: session.state,
-                        builder: (context, _) => Segmented<HeatingMode>(
-                          choices: const [
-                            (HeatingMode.temperature, 'Thermostat'),
-                            (HeatingMode.level, 'Level'),
-                          ],
-                          value: session.state.heatingMode,
-                          onChanged: bothModes
-                              ? (mode) => unawaited(_send(SetHeatingMode(mode)))
-                              : null,
+                      trailing: StreamBuilder<HeaterLink>(
+                        stream: session.linkChanges,
+                        builder: (context, _) => StreamBuilder<HeaterState>(
+                          stream: session.states,
+                          builder: (context, _) {
+                            final view = HeaterView(
+                              state: session.state,
+                              capabilities: session.capabilities,
+                              unit: unit,
+                              link: session.link,
+                            );
+                            return Segmented<HeatingMode>(
+                              choices: const [
+                                (HeatingMode.temperature, 'Thermostat'),
+                                (HeatingMode.level, 'Level'),
+                              ],
+                              value: view.state.heatingMode,
+                              onChanged: view.canChangeMode
+                                  ? (mode) =>
+                                        unawaited(_send(SetHeatingMode(mode)))
+                                  : null,
+                            );
+                          },
                         ),
                       ),
                     ),
@@ -175,14 +236,26 @@ class SettingsScreen extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  'Plateau mode, auto start and stop, and the offset are not '
-                  'in this version yet.',
-                  key: const ValueKey('heating-note'),
-                  style: LeFuegoText.spartan(
-                    size: 15,
-                    lineHeight: 20,
-                    color: t.muted,
+                // Two lines whatever it says, so nothing under it moves.
+                SizedBox(
+                  height: 40,
+                  child: Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Text(
+                      notice == null
+                          ? 'Plateau mode, auto start and stop, and the '
+                                'offset are not in this version yet.'
+                          : '${notice.lead} ${notice.text}',
+                      key: const ValueKey('heating-note'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: LeFuegoText.spartan(
+                        size: 15,
+                        lineHeight: 20,
+                        color: notice == null ? t.muted : t.ink,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 20),

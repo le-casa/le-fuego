@@ -85,6 +85,63 @@ ErrorCopy errorCopyFor(HeaterErrorCategory category) {
   };
 }
 
+/// The name and advice for a fault on a heater whose codes are reported
+/// but not established: the code is said as the heater gave it, and what
+/// it might mean is said as a lead, never as a fact.
+///
+/// The heater library's notes for such a family say which codes exist and
+/// that what each means is not confirmed, so the category is only good
+/// for a "may".
+ErrorCopy unconfirmedErrorCopy(HeaterError? error) {
+  if (error == null) {
+    return (
+      name: 'Fault reported.',
+      advice:
+          'The heater gave no code. Check its own display and manual '
+          'before trying again.',
+    );
+  }
+  final name = 'Fault code ${error.displayCode}.';
+  final may = switch (error.category) {
+    HeaterErrorCategory.voltageLow => 'a low supply voltage',
+    HeaterErrorCategory.voltageHigh => 'a high supply voltage',
+    HeaterErrorCategory.glowPlug => 'a glow plug fault',
+    HeaterErrorCategory.fuelPump => 'a fuel pump fault',
+    HeaterErrorCategory.overheat => 'overheating',
+    HeaterErrorCategory.fan => 'a fan motor fault',
+    HeaterErrorCategory.communication => 'a communication fault',
+    HeaterErrorCategory.flameOut => 'the flame going out',
+    HeaterErrorCategory.sensor => 'a sensor fault',
+    HeaterErrorCategory.ignitionFailure => 'a failed start',
+    HeaterErrorCategory.carbonMonoxide => 'a carbon monoxide alarm',
+    HeaterErrorCategory.unknown => null,
+  };
+  if (may == null) {
+    return (
+      name: name,
+      advice:
+          'This app has no name for this code. Check the heater’s own '
+          'display and manual before trying again.',
+    );
+  }
+  if (error.category == HeaterErrorCategory.carbonMonoxide) {
+    // Not confirmed either, but the careful reading of a maybe here is to
+    // act on it.
+    return (
+      name: name,
+      advice:
+          'It may be $may; that is not confirmed for this heater. To be '
+          'safe, get fresh air and leave it off.',
+    );
+  }
+  return (
+    name: name,
+    advice:
+        'It may mean $may; that is not confirmed for this heater. Check '
+        'its own display and manual.',
+  );
+}
+
 /// The digits of the code the heater's own display shows, for the
 /// "Error NN" headline: `E08` and `E-08` both give `08`. A display code
 /// with no digits in it is returned as it is.
