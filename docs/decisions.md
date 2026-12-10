@@ -18,11 +18,13 @@ decision was made.
   first run and from Add a heater; that placement is a proposal. It is
   called "Demo heater", asks for no PIN and is saved once (2026-12-09).
 - **No pretend hardware:** a screen never shows a heater that is not
-  there. Until the app has Bluetooth, a plain release build lists nothing
-  under "Found nearby" and says it cannot search yet. A debug build, or
-  one made with `--dart-define=LEFUEGO_DEV=true`, finds two simulated
-  heaters, and each is labelled "Simulated heater" wherever it is shown
-  (2026-12-09).
+  there. A plain release build lists only real heaters under "Found
+  nearby". A debug build, or one made with
+  `--dart-define=LEFUEGO_DEV=true`, also finds two simulated heaters, and
+  each is labelled "Simulated heater" wherever it is shown (2026-12-09).
+- **A reading is current or it is not shown:** while a real heater is not
+  connected its screen shows dashes, not the last reading, and says the
+  heater carries on as it was (2026-12-09).
 - **Times in status sentences:** no minute counts. Start-up and cooldown
   times differ between heaters (one real heater took about 2 minutes to
   start and about 6 to cool), so the sentences say "a few minutes"
@@ -40,6 +42,80 @@ decision was made.
 - **Test devices:** first versions run on an iPhone 12 mini and a Pixel 3;
   builds are made on a Mac (2026-12-08).
 
+## Bluetooth
+
+- **Plugin:** `bluetooth_low_energy` (MIT), the one Le'Casa uses
+  (2026-12-09). It supports Android 7 and later, with Android 12's own
+  Bluetooth permissions, and iOS 13 and later. It brings a Linux package
+  with two MPL-2.0 dependencies, which the GPL allows; see `NOTICE.md`.
+- **One file names the plugin:** `lib/src/bluetooth/plugin_radio.dart`.
+  It sits behind `BleRadio`, a small interface in plain Dart types, and
+  holds calls only. Everything with a decision in it (the permission
+  flow, the search, connecting) is in `RadioBluetooth` on top, tested
+  with a fake radio. The rest of the app sees `BluetoothAccess`,
+  `HeaterScanner`, and `HeaterConnector`, which hands out the library's
+  `ByteTransport`. The third interface is new: connecting had no seam
+  before.
+- **Permission:** asked for on first run, by Allow Bluetooth, and never
+  from a connection made in the background of the app. Refused, switched
+  off and "no Bluetooth" are three different answers with their own
+  words. When refused, the button under Add a heater opens the phone's
+  settings, and the screen looks again when the app comes back.
+- **Android:** `BLUETOOTH_SCAN`, declared `neverForLocation`, and
+  `BLUETOOTH_CONNECT`. No location permission on Android 12 and later.
+  Android 11 and earlier cannot scan without location, so the old
+  Bluetooth and location permissions are declared for those versions
+  only (`maxSdkVersion` 30).
+- **Which devices are listed:** an advertisement is scored by the
+  library and listed from a score of 50 of 100, which today means the
+  heater's own service was advertised. A matching name alone scores 30
+  and is not listed: the driver needs that service. The name shown is the
+  advertised one.
+- **Adding:** a found heater asks for its PIN, with a line saying the
+  factory PIN is 0000. The app connects and signs in, and saves the
+  heater only when the heater accepts the PIN. A refusal says so, clears
+  the digits and saves nothing. The connection that checked the PIN is
+  the one the heater's screen then uses.
+- **When a heater is connected:** while its own screen is open, or a
+  screen opened from it, and the app is in the foreground. The connection
+  is let go when the app goes to the background and in the list of all
+  heaters. The app switcher or a system sheet is not the background.
+- **Reconnecting:** by itself, after 2, 4, 8, 16 and then every 30
+  seconds, starting over once a link came up and at once when the app
+  comes back to the foreground. A refused PIN is not tried again until it
+  is changed or the app comes back to the foreground.
+- **Before connecting the app listens for the heater.** iOS can only
+  connect a device a scan has heard since the app started, and hearing it
+  says it is in reach. A heater that another phone or the maker's app is
+  connected to does not advertise, so it is "not found".
+
+## Commands
+
+A heater burns diesel in someone's home, so these are rules, not
+defaults.
+
+- **A command frame is sent only as the direct result of a gesture** by
+  the person holding the phone: never on connecting, never on
+  reconnecting, never from a timer, never to put a heater back as it was.
+  What goes out without a gesture is what the library's session sends to
+  open and hold the link: the PIN and the clock message.
+- **No retries.** A command that failed or was not confirmed is not sent
+  again. The screen says so in a few plain words and the person decides.
+  A command the library turned down is "Not sent"; one that failed on the
+  way is "Not confirmed", because it may have arrived.
+- **Stop is always there while the link is up.** A real heater's screen
+  has a Stop key beside the headline in every state, whatever else is
+  grey or locked, including the states the app does not know. One press
+  sends one stop. The demo heater has no such key (2026-12-09).
+- **Nothing is offered that the heater would turn down.** The arrows are
+  grey unless the heater reports being in the mode their value belongs
+  to, the value is known and the driver gives a range. So the fan level
+  cannot be changed on an Hcalory heater, a target only in temperature
+  mode and a level only in level mode. The control switch in Settings is
+  locked the same way.
+- **A packet that does not fit the link is not handed to the phone,**
+  which might cut it short.
+
 ## Heater screen
 
 - **No layout movement:** every zone has a fixed height. A fault or a
@@ -52,7 +128,16 @@ decision was made.
   Settings.
 - **Status:** a headline and a sentence of up to three lines. On a fault
   the headline is "Error NN" and the sentence opens with the error's name
-  in bold.
+  in bold. After a command that did not go through, the sentence gives
+  way to a few words about it for six seconds; nothing else changes.
+- **Standby** has its own headline, not "Off": the thermostat is holding
+  the heater and it can start again by itself (2026-12-09).
+- **Faults on a heater whose codes are not established:** the headline is
+  the code the heater sent, and the sentence opens "Fault code E03." and
+  says what it may mean, as a lead that is not confirmed for this heater.
+  A possible carbon monoxide alarm says to get fresh air all the same.
+  Hcalory is such a heater: the library knows the codes E01 to E11 from
+  another project, not what each means, and no fault has been captured.
 - **Slider:** two handles in one track. The flame handle rests at the
   left and slides right to start heating; the fan handle rests at the
   right and slides left for air only. Sliding a handle back to its own
@@ -68,12 +153,21 @@ decision was made.
   so none is ever drawn half-faded or cut by the edge.
 - **Run time:** hours and minutes, counted by the app. The first minute
   counts in seconds, as `42 s`, so the clock is seen to start
-  (2026-12-09).
+  (2026-12-09). A real heater found already running shows `--`: nobody
+  saw it start. Out of reach for under a minute, it is still the same
+  run; for longer, the count is not known until the next start.
+- **Units:** the library gives and takes Celsius; the app's own setting
+  decides what is shown. A step is one degree of the app's unit, unless
+  the heater counts in the other unit and that step would round back to
+  the number it already has: then it is one of the heater's own degrees,
+  so an arrow always does something.
 - **Fan only:** the setpoint is a fan level, 1 to 10, whatever the
   heating mode. Seen on an Hcalory heater (2026-12-08); other makes
   unchecked.
 - **Not connected:** dashes for the reading and the setpoint, grey
-  arrows, slider locked.
+  arrows, slider locked, no Stop key. The same while connecting. The
+  sentence says why when the app knows: Bluetooth off or not allowed, the
+  PIN refused, or the heater out of reach.
 - **Cooling down:** the slider is locked and the arrows are grey until
   the heater has finished, as in the maker's app.
 - **Colours:** a wash behind the whole screen per state (amber heating,
@@ -82,23 +176,36 @@ decision was made.
 ## Open
 
 - Error names and advice are draft wording, and the prototype uses one
-  error table for every heater; tables differ by protocol family.
+  error table for every heater; tables differ by protocol family. The
+  careful wording for Hcalory is a draft too.
 - Whether the timer indicator icon stays, now that schedules are deferred.
 - What "Tell us about your heater" does on the not-listed screen. For now
   it opens the new-issue page of the heater library in the browser,
   `https://github.com/le-casa/aio_cdh_dart/issues/new`. That target is a
   proposal: it needs a GitHub account, and a form or an email address may
   suit heater owners better.
-- Which Bluetooth plugin the app uses. Le'Casa uses `bluetooth_low_energy`.
-  Scanning and the permission request sit behind two interfaces
-  (`lib/src/bluetooth/`) with stand-ins, ready for it.
+- Nothing in the app has talked to a heater yet. `plugin_radio.dart` has
+  never run against hardware, and the library's driver has not either.
+  The first connection is the owner's to make.
+- Whether the list of all heaters should connect to every real heater so
+  each card shows a reading. For now a real heater's card says "Not
+  connected" until it is opened: one connection at a time, and a heater
+  takes only one phone.
+- Whether the demo heater should have the Stop key too. It is as it was.
+- What a heater does with a wrong PIN. The library reads a refusal from
+  its reply, which has not been captured; a heater that just drops the
+  link shows as "Not let in", and a saved heater in that state is tried
+  again with the same PIN every 30 seconds while its screen is open.
+- Whether the app should set the heater's own unit to match the app's.
+  It does not: the buttons exist in the library's notes but have no
+  command yet.
 - The heating settings the library cannot change yet: high plateau mode,
   auto start and stop, the temperature offset, and service mode. Settings
   shows them as in the prototype, greyed out, with a line saying they are
   not in this version.
 - Where a heater's PIN is kept. It is saved with the heater in the app's
   preferences, in plain text; a real heater's PIN may belong in the
-  phone's keychain.
+  phone's keychain. Unchanged now that real heaters are saved.
 - What "PIN: Change" means for the demo heater, which checks no PIN. For
   now the keypad opens and says any four digits will do.
 - A scale number still hides when the cabin marker is within a degree of
