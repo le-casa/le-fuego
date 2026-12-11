@@ -38,8 +38,9 @@ enum HeaterLook {
   fan,
   fault;
 
-  /// The look for [phase]. Standby looks like off. Priming and an unknown
-  /// phase have no design yet and also take the off look.
+  /// The look for [phase]. Standby looks like off, and so do priming and
+  /// an unknown phase, which have no design of their own. What sets those
+  /// three apart from off is the slider: see [SliderEngaged.hold].
   static HeaterLook of(RunPhase phase) => switch (phase) {
     RunPhase.off ||
     RunPhase.standby ||
@@ -74,7 +75,23 @@ enum HeaterLook {
 }
 
 /// What the slider's handles rest on.
-enum SliderEngaged { none, heat, fan }
+enum SliderEngaged {
+  /// Both handles at their own ends: the heater can be started.
+  none,
+
+  /// The flame handle at the far end, in the heating colours: the heater
+  /// is starting or heating.
+  heat,
+
+  /// The flame handle at the far end, in neutral colours: the heater is
+  /// switched on but not heating (standby, or priming), or it is in a state
+  /// the app cannot read. Sliding the handle back switches the heater off;
+  /// nothing can be started from here.
+  hold,
+
+  /// The fan handle at the far end: fan only.
+  fan,
+}
 
 /// Which number the arrows change.
 enum SetpointKind {
@@ -548,13 +565,29 @@ class HeaterView {
 
   // Slider ---------------------------------------------------------------
 
-  SliderEngaged get engaged => switch (look) {
-    HeaterLook.starting || HeaterLook.running => SliderEngaged.heat,
-    HeaterLook.fan => SliderEngaged.fan,
-    HeaterLook.off ||
-    HeaterLook.cooling ||
-    HeaterLook.fault => SliderEngaged.none,
-  };
+  /// Where the slider's handles rest. A handle is at the far end in every
+  /// state where stopping means something, so the slider is always the way
+  /// to stop: while the heater starts, heats or runs its fan, and also in
+  /// standby, where the heater is still switched on and would start again
+  /// by itself, and in a state the app cannot read.
+  ///
+  /// Both handles rest when the heater is off, after a fault, while it
+  /// cools down (it is already stopping) and while it is not connected.
+  SliderEngaged get engaged {
+    if (!connected) return SliderEngaged.none;
+    return switch (state.phase) {
+      RunPhase.off ||
+      RunPhase.coolingDown ||
+      RunPhase.fault => SliderEngaged.none,
+      RunPhase.selfTest ||
+      RunPhase.igniting ||
+      RunPhase.running => SliderEngaged.heat,
+      RunPhase.standby ||
+      RunPhase.priming ||
+      RunPhase.unknown => SliderEngaged.hold,
+      RunPhase.ventilating => SliderEngaged.fan,
+    };
+  }
 
   /// While the heater cools down nothing can be changed: the slider is
   /// locked and greyed, and the arrows are grey and do nothing. The

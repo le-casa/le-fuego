@@ -81,6 +81,46 @@ void main() {
       expect(viewOf(sampleState(RunPhase.priming)).look, HeaterLook.off);
     });
 
+    test('the slider holds a handle wherever stopping means something', () {
+      const expected = {
+        RunPhase.off: SliderEngaged.none,
+        RunPhase.standby: SliderEngaged.hold,
+        RunPhase.selfTest: SliderEngaged.heat,
+        RunPhase.igniting: SliderEngaged.heat,
+        RunPhase.running: SliderEngaged.heat,
+        RunPhase.coolingDown: SliderEngaged.none,
+        RunPhase.ventilating: SliderEngaged.fan,
+        RunPhase.priming: SliderEngaged.hold,
+        RunPhase.fault: SliderEngaged.none,
+        RunPhase.unknown: SliderEngaged.hold,
+      };
+      expect(expected.keys, containsAll(RunPhase.values));
+      expected.forEach((phase, engaged) {
+        final view = viewOf(sampleState(phase));
+        expect(view.engaged, engaged, reason: phase.name);
+        expect(
+          view.controlsLocked,
+          phase == RunPhase.coolingDown,
+          reason: phase.name,
+        );
+        // Held without heating, the screen keeps the plain look.
+        if (engaged == SliderEngaged.hold) {
+          expect(view.look, HeaterLook.off, reason: phase.name);
+        }
+        // Out of reach there is nothing to hold: locked, both at rest.
+        for (final link in [HeaterLink.connecting, HeaterLink.lost]) {
+          final away = HeaterView(
+            state: sampleState(phase),
+            capabilities: FakeHeater.defaultCapabilities,
+            unit: TemperatureUnit.celsius,
+            link: link,
+          );
+          expect(away.engaged, SliderEngaged.none, reason: phase.name);
+          expect(away.controlsLocked, isTrue, reason: phase.name);
+        }
+      });
+    });
+
     test('a fault shows the number from the display code', () {
       HeaterView fault(String displayCode) => viewOf(
         sampleState(

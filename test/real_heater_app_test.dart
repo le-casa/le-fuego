@@ -8,6 +8,7 @@ import 'package:lefuego/src/bluetooth/heater_scanner.dart';
 import 'package:lefuego/src/bluetooth/radio.dart';
 import 'package:lefuego/src/bluetooth/radio_bluetooth.dart';
 import 'package:lefuego/src/heater/heater_screen.dart';
+import 'package:lefuego/src/heater/heater_view.dart';
 import 'package:lefuego/src/heater/slide_control.dart';
 import 'package:lefuego/src/screens/add_heater_screen.dart';
 import 'package:lefuego/src/screens/heaters_screen.dart';
@@ -19,7 +20,10 @@ import 'support/bluetooth.dart';
 import 'support/harness.dart';
 
 Finder semantics(String label) => find.bySemanticsLabel(label);
-final Finder stopKey = find.byKey(const ValueKey('stop-key'));
+
+/// The slider on the heater screen, as the screen set it up.
+SlideControl slider(WidgetTester tester) =>
+    tester.widget<SlideControl>(find.byType(SlideControl));
 
 Future<void> tap(WidgetTester tester, Finder finder) async {
   await tester.tap(finder);
@@ -468,7 +472,8 @@ void main() {
       expect(find.text('Connecting'), findsOneWidget);
       expect(find.text('CONNECTING'), findsOneWidget);
       expect(semantics('Cabin: no reading'), findsOneWidget);
-      expect(stopKey, findsNothing);
+      expect(slider(tester).locked, isTrue);
+      expect(slider(tester).engaged, SliderEngaged.none);
       await tester.pump(const Duration(seconds: 11));
       expect(find.text('Not connected'), findsOneWidget);
       expect(find.text('NOT CONNECTED'), findsOneWidget);
@@ -491,11 +496,11 @@ void main() {
       expect(semantics('Cabin: no reading'), findsOneWidget);
       expect(semantics('Set to: not known'), findsOneWidget);
       expect(find.text('--'), findsNWidgets(4));
-      expect(
-        tester.widget<SlideControl>(find.byType(SlideControl)).locked,
-        isTrue,
-      );
-      expect(stopKey, findsNothing);
+      expect(slider(tester).locked, isTrue);
+      // The heater was heating when it went out of reach. No handle is
+      // left engaged, and a slide sends nothing.
+      expect(slider(tester).engaged, SliderEngaged.none);
+      await slide(tester, 'Start heating', 1);
       await tester.tap(semantics('Raise'), warnIfMissed: false);
 
       // Back in reach: found on a later try, with no tap.
@@ -506,7 +511,7 @@ void main() {
       expect(find.text('Off'), findsOneWidget);
       expect(find.text('CONNECTED'), findsOneWidget);
       expect(semantics('Cabin: 32 °C'), findsOneWidget);
-      expect(stopKey, findsOneWidget);
+      expect(slider(tester).locked, isFalse);
       // The heater was heating to 25 before; nothing was put back.
       expect(rig.commands, isEmpty);
     });
@@ -540,15 +545,77 @@ void main() {
       expect(rig.commands, isEmpty);
     });
 
-    testWidgets('Stop sends the captured off frame, once', (tester) async {
+    testWidgets('sliding the flame back sends the captured off frame, once', (
+      tester,
+    ) async {
       final rig = Rig();
       await rig.start(tester, saved: [savedReal]);
       await tester.pump(const Duration(seconds: 1));
-      await tester.tap(stopKey);
-      await tester.pump();
+      expect(slider(tester).engaged, SliderEngaged.heat);
+      // Not far enough is no stop at all.
+      await slide(tester, 'Stop heating', -0.74);
+      expect(rig.commands, isEmpty);
+      await slide(tester, 'Stop heating', -0.76);
       expect(rig.commands, [commandHex(buttonOffVector)]);
       await tester.pump(const Duration(seconds: 30));
       expect(rig.commands, [commandHex(buttonOffVector)]);
+    });
+
+    testWidgets('standby: the flame handle is engaged, and sliding it back '
+        'sends the off frame, once', (tester) async {
+      final rig = Rig(status: standbyAfterAutoStop);
+      await rig.start(tester, saved: [savedReal]);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Standby'), findsOneWidget);
+      // Opening the screen on a heater in standby sent nothing.
+      expect(rig.commands, isEmpty);
+      expect(slider(tester).engaged, SliderEngaged.hold);
+      expect(slider(tester).locked, isFalse);
+      // No second start is offered, and no fan.
+      expect(semantics('Start heating'), findsNothing);
+      expect(semantics('Run the fan only'), findsNothing);
+      await slide(tester, 'Switch the heater off', -1);
+      expect(rig.commands, [commandHex(buttonOffVector)]);
+      await tester.pump(const Duration(seconds: 30));
+      expect(rig.commands, [commandHex(buttonOffVector)]);
+    });
+
+    testWidgets('a state byte the library cannot read: the flame handle is '
+        'engaged, and sliding it back sends the off frame, once', (
+      tester,
+    ) async {
+      // Never captured: a captured frame with bit 3 of its state byte set,
+      // which the library reads as an unknown state.
+      final rig = Rig();
+      await rig.start(tester, saved: [savedReal]);
+      await tester.pump(const Duration(seconds: 1));
+      rig.heater.link!.notify(withByte(statusHex(heating25C), {20: 0x08}));
+      rig.heater.keepsTalking = false;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Unknown state'), findsOneWidget);
+      expect(slider(tester).engaged, SliderEngaged.hold);
+      expect(semantics('Start heating'), findsNothing);
+      expect(semantics('Run the fan only'), findsNothing);
+      expect(rig.commands, isEmpty);
+      await slide(tester, 'Switch the heater off', -1);
+      expect(rig.commands, [commandHex(buttonOffVector)]);
+      await tester.pump(const Duration(seconds: 30));
+      expect(rig.commands, [commandHex(buttonOffVector)]);
+    });
+
+    testWidgets('cooling down: the slider is locked and sends nothing', (
+      tester,
+    ) async {
+      final rig = Rig(status: shutDownManual);
+      await rig.start(tester, saved: [savedReal]);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Cooling down'), findsOneWidget);
+      expect(slider(tester).locked, isTrue);
+      await slide(tester, 'Start heating', 1);
+      await slide(tester, 'Run the fan only', -1);
+      await tester.pump(const Duration(seconds: 30));
+      expect(rig.commands, isEmpty);
     });
 
     testWidgets('an arrow sends one target, in the heater\'s own unit', (
@@ -578,8 +645,7 @@ void main() {
       await rig.start(tester, saved: [savedReal]);
       await tester.pump(const Duration(seconds: 1));
       rig.radio.links.single.writeError = StateError('the write failed');
-      await tester.tap(stopKey);
-      await tester.pump();
+      await slide(tester, 'Stop heating', -1);
       expect(sentenceText(tester), startsWith('Not confirmed. Stop may not'));
       expect(find.text('Heating'), findsOneWidget);
       rig.radio.links.single.writeError = null;
@@ -600,9 +666,9 @@ void main() {
       await tester.pump();
       expect(rig.commands, isEmpty);
       expect(sentenceText(tester), isNot(contains('Not sent')));
-      // Stop is still there.
-      await tester.tap(stopKey);
-      await tester.pump();
+      // The fan handle stops it.
+      expect(slider(tester).engaged, SliderEngaged.fan);
+      await slide(tester, 'Stop the fan', 1);
       expect(rig.commands, [commandHex(buttonOffVector)]);
     });
 
@@ -624,7 +690,11 @@ void main() {
       expect(find.text('Error 03'), findsOneWidget);
       expect(sentenceText(tester), startsWith('Fault code E03. It may mean'));
       expect(sentenceText(tester), contains('not confirmed for this heater'));
-      expect(stopKey, findsOneWidget);
+      // As after any fault: both handles at rest, the flame to try again.
+      expect(slider(tester).engaged, SliderEngaged.none);
+      expect(slider(tester).locked, isFalse);
+      expect(semantics('Try heating again'), findsOneWidget);
+      expect(rig.commands, isEmpty);
     });
 
     testWidgets('Settings: control is offered only when the heater can take '
@@ -752,13 +822,10 @@ void main() {
       expect(find.text('NOT CONNECTED'), findsOneWidget);
     });
 
-    testWidgets('the demo heater is as it was: no Bluetooth, no Stop key', (
-      tester,
-    ) async {
+    testWidgets('the demo heater uses no Bluetooth', (tester) async {
       final rig = Rig();
       await rig.start(tester, saved: [savedDemo]);
       expect(find.text('DEMO HEATER'), findsOneWidget);
-      expect(stopKey, findsNothing);
       await tester.pump(const Duration(seconds: 5));
       expect(rig.radio.stateAsked, 0);
       expect(rig.radio.scansStarted, 0);

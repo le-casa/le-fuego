@@ -18,6 +18,7 @@ import 'package:lefuego/src/debug/dev_gestures.dart';
 import 'package:lefuego/src/heater/heater_screen.dart';
 import 'package:lefuego/src/heater/heater_view.dart';
 import 'package:lefuego/src/heater/run_clock.dart';
+import 'package:lefuego/src/heater/slide_control.dart';
 import 'package:lefuego/src/ui/kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -243,6 +244,25 @@ String sentenceText(WidgetTester tester) {
     find.byKey(const ValueKey('status-sentence')),
   );
   return text.textSpan!.toPlainText();
+}
+
+/// Drags the slider handle labelled [label] by [fraction] of its travel, to
+/// the right for a positive fraction, and lets go.
+Future<void> slide(WidgetTester tester, String label, double fraction) async {
+  final track = tester.getSize(find.byType(SlideControl)).width;
+  final travel = SlideControl.travelFor(track);
+  final gesture = await tester.startGesture(
+    tester.getCenter(find.bySemanticsLabel(label)),
+  );
+  await tester.pump();
+  // In a few moves, as a finger would.
+  for (var i = 0; i < 4; i++) {
+    await gesture.moveBy(Offset(travel * fraction / 4, 0));
+    await tester.pump();
+  }
+  await gesture.up();
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
 }
 
 /// Makes the test's screen [phone], in light or dark.

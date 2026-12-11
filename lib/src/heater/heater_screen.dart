@@ -339,12 +339,6 @@ class _HeaterScreenState extends State<HeaterScreen> {
                       accent: accent,
                       view: view,
                       notice: _notice,
-                      // A real heater can always be told to stop while its
-                      // link is up, whatever the rest of the screen allows.
-                      onStop:
-                          widget.source == HeaterSource.real && view.connected
-                          ? () => unawaited(_send(const StopHeater()))
-                          : null,
                       onLongPress: devGesturesEnabled && widget.devGestures
                           ? widget.onDebugFault
                           : null,
@@ -370,6 +364,8 @@ class _HeaterScreenState extends State<HeaterScreen> {
                     child: _Readings(tokens: t, view: view),
                   ),
                   const SizedBox(height: 12),
+                  // The one control that starts and stops the heater, the
+                  // same for a real heater and a made-up one.
                   SlideControl(
                     tokens: t,
                     track: look.track(t),
@@ -537,17 +533,15 @@ class _HeaderIcon extends StatelessWidget {
   }
 }
 
-/// The headline and a sentence of up to three lines, in a fixed 109 px.
-/// For a real heater that is connected, a Stop key shares the headline's
-/// row. After a command that did not go through, the sentence gives way to
-/// a few words about it for a moment.
+/// The headline, across the full width, and a sentence of up to three
+/// lines, in a fixed 109 px. After a command that did not go through, the
+/// sentence gives way to a few words about it for a moment.
 class _Status extends StatelessWidget {
   const _Status({
     required this.tokens,
     required this.accent,
     required this.view,
     required this.notice,
-    required this.onStop,
     required this.onLongPress,
   });
 
@@ -555,9 +549,6 @@ class _Status extends StatelessWidget {
   final Color accent;
   final HeaterView view;
   final CommandNotice? notice;
-
-  /// Called by the Stop key. Without it there is no key.
-  final VoidCallback? onStop;
   final VoidCallback? onLongPress;
 
   @override
@@ -571,7 +562,6 @@ class _Status extends StatelessWidget {
     final notice = this.notice;
     final lead = notice?.lead ?? view.sentenceLead;
     final body = notice?.text ?? view.sentence;
-    final onStop = this.onStop;
     Widget headline = SizedBox(
       height: 44,
       child: Align(
@@ -609,16 +599,7 @@ class _Status extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (onStop == null)
-              headline
-            else
-              Row(
-                children: [
-                  Expanded(child: headline),
-                  const SizedBox(width: 8),
-                  _StopKey(tokens: t, onPressed: onStop),
-                ],
-              ),
+            headline,
             const SizedBox(height: 2),
             SizedBox(
               height: 63,
@@ -649,63 +630,6 @@ class _Status extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The Stop key of a real heater: 44 px tall, in the fault colour, always
-/// there while the link is up. It sends one stop per press.
-class _StopKey extends StatelessWidget {
-  const _StopKey({required this.tokens, required this.onPressed});
-
-  final LeFuegoTokens tokens;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = tokens;
-    return Semantics(
-      container: true,
-      button: true,
-      enabled: true,
-      label: 'Stop the heater',
-      onTap: onPressed,
-      child: GestureDetector(
-        key: const ValueKey('stop-key'),
-        behavior: HitTestBehavior.opaque,
-        onTap: onPressed,
-        excludeFromSemantics: true,
-        child: SizedBox(
-          width: 76,
-          height: 44,
-          child: Center(
-            child: Container(
-              height: 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: t.fault,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: ExcludeSemantics(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 3),
-                  child: Text(
-                    'Stop',
-                    maxLines: 1,
-                    softWrap: false,
-                    style: LeFuegoText.spartan(
-                      size: 20,
-                      lineHeight: 24,
-                      color: t.onAccent,
-                      bold: true,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
         ),
       ),
     );

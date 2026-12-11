@@ -12,6 +12,11 @@ import 'heater_view.dart';
 /// function, and the other handle fades out. The engaged handle then rests
 /// at the far end, and sliding it back to within [releaseAt] of its own end
 /// stops the heater. Let go anywhere else, a handle springs back.
+///
+/// The flame handle also rests at the far end, in neutral colours, while
+/// the heater is switched on without heating or is in a state the app
+/// cannot read ([SliderEngaged.hold]). Sliding it back stops the heater
+/// just the same. This slider is the only stop control the screen has.
 class SlideControl extends StatefulWidget {
   const SlideControl({
     super.key,
@@ -32,7 +37,8 @@ class SlideControl extends StatefulWidget {
   /// apart from the screen behind it.
   final Color track;
 
-  /// Which handle the heater's state holds at the far end.
+  /// Which handle the heater's state holds at the far end, and whether
+  /// the flame handle is there in the heating colours or in neutral ones.
   final SliderEngaged engaged;
 
   /// Locked and greyed: nothing can be started or stopped.
@@ -93,8 +99,16 @@ class _SlideControlState extends State<SlideControl>
 
   AnimationController _progress(_Handle h) => h == _Handle.heat ? _heat : _fan;
 
+  /// Whether the flame handle is held at the far end in neutral colours.
+  bool get _hold => widget.engaged == SliderEngaged.hold;
+
+  /// Whether the track last filled, or would now fill, without the heating
+  /// tint. It outlasts [_hold] until the flame handle is next used, so the
+  /// handle springing home after a stop does not flash amber on its way.
+  late bool _plain = _hold;
+
   double _rest(_Handle h) => switch (h) {
-    _Handle.heat => widget.engaged == SliderEngaged.heat ? 1 : 0,
+    _Handle.heat => widget.engaged == SliderEngaged.heat || _hold ? 1 : 0,
     _Handle.fan => widget.engaged == SliderEngaged.fan ? 1 : 0,
   };
 
@@ -110,6 +124,11 @@ class _SlideControlState extends State<SlideControl>
   void didUpdateWidget(SlideControl oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.engaged != widget.engaged) {
+      if (_hold) {
+        _plain = true;
+      } else if (widget.engaged == SliderEngaged.heat) {
+        _plain = false;
+      }
       for (final h in _Handle.values) {
         if (_held != h) _spring(h);
       }
@@ -138,6 +157,7 @@ class _SlideControlState extends State<SlideControl>
     if (_off(h) || _held != null) return;
     final progress = _progress(h)..stop();
     setState(() {
+      if (h == _Handle.heat && !_hold) _plain = false;
       _held = h;
       _pointer = event.pointer;
       _downX = event.position.dx;
@@ -182,7 +202,7 @@ class _SlideControlState extends State<SlideControl>
         widget.onStartFan();
       }
     } else if (h == _Handle.heat &&
-        engaged == SliderEngaged.heat &&
+        (engaged == SliderEngaged.heat || engaged == SliderEngaged.hold) &&
         at <= SlideControl.releaseAt) {
       widget.onStop();
     } else if (h == _Handle.fan &&
@@ -201,7 +221,7 @@ class _SlideControlState extends State<SlideControl>
   String _label(_Handle h) => switch (h) {
     _Handle.heat =>
       _rest(h) == 1
-          ? 'Stop heating'
+          ? (_hold ? 'Switch the heater off' : 'Stop heating')
           : (widget.fault ? 'Try heating again' : 'Start heating'),
     _Handle.fan => _rest(h) == 1 ? 'Stop the fan' : 'Run the fan only',
   };
@@ -258,7 +278,14 @@ class _SlideControlState extends State<SlideControl>
                           Positioned.fill(
                             child: Opacity(
                               opacity: heat,
-                              child: ColoredBox(color: t.heatTint),
+                              // No heating tint under a handle that is not
+                              // heating.
+                              child: AnimatedOpacity(
+                                opacity: _plain ? 0 : 1,
+                                duration: const Duration(milliseconds: 300),
+                                curve: Curves.ease,
+                                child: ColoredBox(color: t.heatTint),
+                              ),
                             ),
                           ),
                           Positioned.fill(
@@ -304,10 +331,12 @@ class _SlideControlState extends State<SlideControl>
                             top: 0,
                             bottom: 0,
                             child: Opacity(
-                              opacity: engaged == SliderEngaged.heat ? heat : 0,
+                              opacity: engaged == SliderEngaged.heat || _hold
+                                  ? heat
+                                  : 0,
                               child: Center(
                                 child: _TrackLabel(
-                                  text: 'Stop heating',
+                                  text: _hold ? 'Switch off' : 'Stop heating',
                                   style: label,
                                   chevron: HeaterIcon.chevronsLeft,
                                   chevronFirst: true,
@@ -371,9 +400,14 @@ class _SlideControlState extends State<SlideControl>
     final t = widget.tokens;
     final off = _off(h);
     final gone = _rest(h == _Handle.heat ? _Handle.fan : _Handle.heat) == 1;
+    // Held on without heating, the flame handle is ink on the plain
+    // track: plainly a live control, and plainly not the heating amber.
+    final plain = h == _Handle.heat && _hold;
     final fill = widget.locked
         ? t.lockFill
-        : (h == _Handle.fan ? t.cool : (widget.fault ? t.fault : t.heat));
+        : (h == _Handle.fan
+              ? t.cool
+              : (plain ? t.ink : (widget.fault ? t.fault : t.heat)));
     Widget handle = Opacity(
       opacity: opacity,
       child: AnimatedContainer(
@@ -389,7 +423,7 @@ class _SlideControlState extends State<SlideControl>
         child: HeaterIconView(
           h == _Handle.heat ? HeaterIcon.flame : HeaterIcon.fan,
           size: 26,
-          color: widget.locked ? t.muted : t.onAccent,
+          color: widget.locked ? t.muted : (plain ? t.base : t.onAccent),
         ),
       ),
     );
