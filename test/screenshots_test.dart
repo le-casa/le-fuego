@@ -162,6 +162,18 @@ final _realShots = <(String, HeaterLink, LinkProblem?, HeaterState)>[
     ),
   ),
   (
+    'real-unknown',
+    HeaterLink.connected,
+    null,
+    const HeaterState(
+      phase: RunPhase.unknown,
+      cabinTemperature: 19,
+      bodyTemperature: 60,
+      supplyVoltage: 25,
+      altitude: 970,
+    ),
+  ),
+  (
     'real-fault',
     HeaterLink.connected,
     null,

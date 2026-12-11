@@ -138,7 +138,7 @@ void main() {
         'a filled button': (t.base, t.ink),
         'forget this heater': (t.fault, t.base),
         'the forget button': (t.onAccent, t.fault),
-        'the Stop key': (t.onAccent, t.fault),
+        'a slider label on the plain track': (t.ink, over(t.track, t.base)),
         'heating, on its card': (t.heat, t.heatBg),
         'cooling, on its card': (t.cool, t.coolBg),
         'a fault, on its card': (t.fault, t.faultBg),

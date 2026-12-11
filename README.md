@@ -40,8 +40,9 @@ What the app does today:
 - the heater screen shows the state, the cabin temperature, the setpoint
   with its scale and the four readings, starts and stops heating and fan
   only with the two-handle slider, and changes the target temperature or
-  the heating level with the arrows. A real heater also has a Stop key
-  that is there whenever it is connected;
+  the heating level with the arrows. The slider is the only stop: a
+  handle is engaged, and slides back to stop, whenever the heater is
+  running, in standby or in a state the app cannot read;
 - while a real heater is out of reach its screen says "Not connected" and
   shows no reading, and the app reconnects by itself. The connection is
   let go when the app goes to the background;
@@ -99,6 +100,8 @@ heater, read before commanding:
    follow.
 5. Only then a command from the app, with a hand on the heater's own
    controller: Stop first, which the library built from a captured frame.
+   The app offers a stop only while there is something to stop, so start
+   the heater from its own controller and slide the engaged handle back.
    Starting heating and fan only use buttons the library knows from other
    projects and has not confirmed on hardware.
 

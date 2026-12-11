@@ -110,7 +110,6 @@ void main() {
           tester.widget<SlideControl>(find.byType(SlideControl)).locked,
           isTrue,
         );
-        expect(find.byKey(const ValueKey('stop-key')), findsNothing);
         await tester.tap(semantics('Raise'), warnIfMissed: false);
         expect(session.sent, isEmpty);
         // The sentence does not say the heater stopped.
@@ -129,7 +128,10 @@ void main() {
       await tester.pump();
       expect(find.text('Off'), findsOneWidget);
       expect(semantics('Cabin: 16 °C'), findsOneWidget);
-      expect(find.byKey(const ValueKey('stop-key')), findsOneWidget);
+      expect(
+        tester.widget<SlideControl>(find.byType(SlideControl)).locked,
+        isFalse,
+      );
     });
 
     testWidgets('why it is not connected is said in plain words', (
@@ -170,12 +172,12 @@ void main() {
       final session = StubSession(sampleState(RunPhase.off));
       await pumpHeaterScreen(tester, session);
       expect(find.text('DEMO HEATER'), findsOneWidget);
-      expect(find.byKey(const ValueKey('stop-key')), findsNothing);
     });
   });
 
-  group('the Stop key', () {
-    testWidgets('is there in every phase while the link is up', (tester) async {
+  group('no separate stop key', () {
+    testWidgets('the headline has the full width in every phase, and the '
+        'slider is the only thing that stops', (tester) async {
       final session = realStub(sampleState(RunPhase.off));
       await pumpHeaterScreen(tester, session, source: HeaterSource.real);
       for (final phase in RunPhase.values) {
@@ -183,41 +185,35 @@ void main() {
           session.emit(sampleState(phase, heatingMode: mode));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 500));
-          final key = find.byKey(const ValueKey('stop-key'));
-          expect(key, findsOneWidget, reason: phase.name);
-          expect(enabled(tester, 'Stop the heater'), isTrue);
-          final size = tester.getSize(key);
-          expect(size.width, greaterThanOrEqualTo(44), reason: phase.name);
-          expect(size.height, greaterThanOrEqualTo(44), reason: phase.name);
+          expect(find.text('Stop'), findsNothing, reason: phase.name);
+          expect(semantics('Stop the heater'), findsNothing);
+          final zone = rectOf(tester, 'zone-status');
+          expect(zone.height, 109, reason: phase.name);
+          // The headline's box runs from one edge of the zone to the
+          // other, and nothing sits beside it.
+          final view = HeaterView(
+            state: session.state,
+            capabilities: hcaloryCan,
+            unit: TemperatureUnit.celsius,
+          );
+          final headline = tester.getRect(
+            find.ancestor(
+              of: find.text(view.headline),
+              matching: find.byType(Align),
+            ),
+          );
+          expect(headline.left, zone.left, reason: phase.name);
+          expect(headline.right, zone.right, reason: phase.name);
+          expect(headline.height, 44, reason: phase.name);
         }
       }
-    });
-
-    testWidgets('one press sends one stop', (tester) async {
-      // Cooling down: the slider is locked and the arrows are grey, and
-      // stop is still there.
-      final session = realStub(sampleState(RunPhase.coolingDown));
-      await pumpHeaterScreen(tester, session, source: HeaterSource.real);
-      expect(
-        tester.widget<SlideControl>(find.byType(SlideControl)).locked,
-        isTrue,
-      );
-      await tester.tap(find.byKey(const ValueKey('stop-key')));
+      // Tapping where the key was does nothing.
+      session.emit(sampleState(RunPhase.running));
       await tester.pump();
-      expect(session.sent, const [StopHeater()]);
-      await tester.pump(const Duration(minutes: 1));
-      expect(session.sent, const [StopHeater()]);
-    });
-
-    testWidgets('a state the app does not know can still be stopped', (
-      tester,
-    ) async {
-      final session = realStub(const HeaterState(phase: RunPhase.unknown));
-      await pumpHeaterScreen(tester, session, source: HeaterSource.real);
-      expect(find.text('Unknown state'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('stop-key')));
+      final zone = rectOf(tester, 'zone-status');
+      await tester.tapAt(Offset(zone.right - 38, zone.top + 22));
       await tester.pump();
-      expect(session.sent, const [StopHeater()]);
+      expect(session.sent, isEmpty);
     });
   });
 
@@ -285,12 +281,14 @@ void main() {
       expect(enabled(tester, 'Raise'), isFalse);
       await tester.tap(semantics('Raise'), warnIfMissed: false);
       expect(session.sent, isEmpty);
-      // It can still be started, and stopped.
-      expect(
-        tester.widget<SlideControl>(find.byType(SlideControl)).locked,
-        isFalse,
-      );
-      expect(find.byKey(const ValueKey('stop-key')), findsOneWidget);
+      // It is still switched on, so the slider can switch it off, and
+      // offers no second start.
+      final control = tester.widget<SlideControl>(find.byType(SlideControl));
+      expect(control.locked, isFalse);
+      expect(control.engaged, SliderEngaged.hold);
+      expect(semantics('Start heating'), findsNothing);
+      await slide(tester, 'Switch the heater off', -1);
+      expect(session.sent, const [StopHeater()]);
     });
 
     testWidgets('off with no target known: dashes and grey arrows', (
@@ -364,8 +362,7 @@ void main() {
       await pumpHeaterScreen(tester, session, source: HeaterSource.real);
       final before = {for (final key in zones) key: rectOf(tester, key)};
       session.failWith = StateError('the write failed');
-      await tester.tap(find.byKey(const ValueKey('stop-key')));
-      await tester.pump();
+      await slide(tester, 'Stop heating', -1);
 
       expect(
         sentenceText(tester),
@@ -418,8 +415,7 @@ void main() {
       final session = realStub(sampleState(RunPhase.running));
       await pumpHeaterScreen(tester, session, source: HeaterSource.real);
       session.failWith = const HeaterLinkException(HeaterLink.lost, 'gone');
-      await tester.tap(find.byKey(const ValueKey('stop-key')));
-      await tester.pump();
+      await slide(tester, 'Stop heating', -1);
       expect(sentenceText(tester), 'Not sent. The heater is not connected.');
     });
 
@@ -452,8 +448,8 @@ void main() {
     testWidgets('a command that goes through says nothing', (tester) async {
       final session = realStub(sampleState(RunPhase.running));
       await pumpHeaterScreen(tester, session, source: HeaterSource.real);
-      await tester.tap(find.byKey(const ValueKey('stop-key')));
-      await tester.pump();
+      await slide(tester, 'Stop heating', -1);
+      expect(session.sent, const [StopHeater()]);
       expect(sentenceText(tester), startsWith('Heating the cabin'));
     });
   });
@@ -590,7 +586,9 @@ void main() {
       );
       // Not the confident wording a simulated heater gets.
       expect(sentenceText(tester), isNot(contains('The heater got too hot')));
-      expect(find.byKey(const ValueKey('stop-key')), findsOneWidget);
+      // As after any fault: both handles at rest, the flame to try again.
+      expect(semantics('Try heating again'), findsOneWidget);
+      expect(semantics('Run the fan only'), findsOneWidget);
     });
 
     test('no category is stated as a fact', () {
@@ -663,9 +661,8 @@ void main() {
             errorMeanings: ErrorMeanings.unconfirmed,
           );
           Map<String, Rect> where() => {
-            for (final key in [...zones, 'setpoint-cluster', 'stop-key'])
-              if (find.byKey(ValueKey(key)).evaluate().isNotEmpty)
-                key: rectOf(tester, key),
+            for (final key in [...zones, 'setpoint-cluster'])
+              key: rectOf(tester, key),
             'slider': tester.getRect(find.byType(SlideControl)),
           };
           final home = where();
@@ -682,7 +679,7 @@ void main() {
             }
           }
 
-          // Every phase, connected, with the Stop key beside the headline.
+          // Every phase, connected.
           for (final phase in RunPhase.values) {
             for (final mode in HeatingMode.values) {
               session.emit(sampleState(phase, heatingMode: mode));
@@ -701,6 +698,7 @@ void main() {
 
           // Every notice, over the longest state.
           session.emit(sampleState(RunPhase.running));
+          await check('heating again');
           for (final failure in <Object>[
             StateError('x'),
             const HeaterLinkException(HeaterLink.lost, 'x'),
@@ -708,7 +706,7 @@ void main() {
               CommandRejectedException(const StopHeater(), reason, 'x'),
           ]) {
             session.failWith = failure;
-            await tester.tap(find.byKey(const ValueKey('stop-key')));
+            await slide(tester, 'Stop heating', -1);
             await check('notice for $failure');
           }
           session.failWith = StateError('x');
@@ -717,8 +715,7 @@ void main() {
           session.failWith = null;
           await tester.pump(const Duration(seconds: 7));
 
-          // Not connected: the key is gone and nothing else has moved.
-          home.remove('stop-key');
+          // Not connected: nothing has moved.
           for (final link in [HeaterLink.connecting, HeaterLink.lost]) {
             session.setLink(link);
             for (final why in [null, ...LinkProblem.values]) {

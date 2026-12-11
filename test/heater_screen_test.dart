@@ -1,8 +1,11 @@
+import 'dart:ui' show Tristate;
+
 import 'package:aio_cdh_dart/aio_cdh_dart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lefuego/src/debug/dev_gestures.dart';
 import 'package:lefuego/src/heater/dot_matrix.dart';
+import 'package:lefuego/src/heater/heater_icons.dart';
 import 'package:lefuego/src/heater/heater_screen.dart';
 import 'package:lefuego/src/heater/heater_view.dart';
 import 'package:lefuego/src/heater/slide_control.dart';
@@ -44,23 +47,6 @@ Color markerOf(WidgetTester tester) {
     find.byKey(const ValueKey('setpoint-marker')),
   );
   return (marker.decoration! as BoxDecoration).color!;
-}
-
-/// Drags the handle labelled [label] by [fraction] of its travel, to the
-/// right for a positive fraction, and lets go.
-Future<void> slide(WidgetTester tester, String label, double fraction) async {
-  final track = tester.getSize(find.byType(SlideControl)).width;
-  final travel = SlideControl.travelFor(track);
-  final gesture = await tester.startGesture(tester.getCenter(semantics(label)));
-  await tester.pump();
-  // In a few moves, as a finger would.
-  for (var i = 0; i < 4; i++) {
-    await gesture.moveBy(Offset(travel * fraction / 4, 0));
-    await tester.pump();
-  }
-  await gesture.up();
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
 }
 
 void main() {
@@ -599,6 +585,286 @@ void main() {
       handle.dispose();
     });
   });
+
+  // What the slider shows and what sliding a handle back sends, state by
+  // state. The same for a real heater, the demo heater and a simulated
+  // one: the slider is the only control that stops a heater.
+  for (final source in HeaterSource.values) {
+    group('the slider in each state, ${source.name} heater:', () {
+      const t = LeFuegoTokens.light;
+      const stop = [StopHeater()];
+
+      Future<StubSession> open(
+        WidgetTester tester,
+        HeaterState state, {
+        HeaterLink link = HeaterLink.connected,
+      }) async {
+        final session = StubSession(
+          state,
+          capabilities: source == HeaterSource.real
+              ? HcalorySession.heaterCapabilities
+              : FakeHeater.defaultCapabilities,
+        );
+        if (link != HeaterLink.connected) session.setLink(link);
+        await pumpHeaterScreen(tester, session, source: source);
+        await tester.pump(const Duration(milliseconds: 400));
+        return session;
+      }
+
+      SlideControl control(WidgetTester tester) =>
+          tester.widget<SlideControl>(find.byType(SlideControl));
+
+      bool enabled(WidgetTester tester, String label) =>
+          tester.getSemantics(semantics(label)).flagsCollection.isEnabled ==
+          Tristate.isTrue;
+
+      /// The fill of the handle labelled [label], and the colour of the
+      /// icon on it.
+      (Color, Color) handle(WidgetTester tester, String label) {
+        final box = tester.widget<AnimatedContainer>(
+          find.descendant(
+            of: semantics(label),
+            matching: find.byType(AnimatedContainer),
+          ),
+        );
+        final icon = tester.widget<HeaterIconView>(
+          find.descendant(
+            of: semantics(label),
+            matching: find.byType(HeaterIconView),
+          ),
+        );
+        return ((box.decoration! as BoxDecoration).color!, icon.color);
+      }
+
+      double opacityOf(WidgetTester tester, String text) => tester
+          .widget<Opacity>(
+            find.ancestor(of: find.text(text), matching: find.byType(Opacity)),
+          )
+          .opacity;
+
+      /// Whether the track would fill with the heating tint under the
+      /// flame handle.
+      bool tinted(WidgetTester tester) =>
+          tester
+              .widget<AnimatedOpacity>(
+                find.descendant(
+                  of: find.byType(SlideControl),
+                  matching: find.byType(AnimatedOpacity),
+                ),
+              )
+              .opacity ==
+          1;
+
+      testWidgets('off: both handles at rest, and nothing to stop', (
+        tester,
+      ) async {
+        final session = await open(tester, sampleState(RunPhase.off));
+        expect(control(tester).engaged, SliderEngaged.none);
+        expect(control(tester).locked, isFalse);
+        expect(enabled(tester, 'Start heating'), isTrue);
+        expect(enabled(tester, 'Run the fan only'), isTrue);
+        expect(handle(tester, 'Start heating'), (t.heat, t.onAccent));
+        expect(handle(tester, 'Run the fan only'), (t.cool, t.onAccent));
+        expect(opacityOf(tester, 'Heat'), 1);
+        expect(opacityOf(tester, 'Fan'), 1);
+        // A resting handle slid towards its own end sends nothing.
+        await slide(tester, 'Start heating', -1);
+        await slide(tester, 'Run the fan only', 1);
+        expect(session.sent, isEmpty);
+      });
+
+      for (final phase in [
+        RunPhase.selfTest,
+        RunPhase.igniting,
+        RunPhase.running,
+      ]) {
+        testWidgets('${phase.name}: the flame handle is engaged, and sliding '
+            'it back sends one stop', (tester) async {
+          final session = await open(tester, sampleState(phase));
+          expect(control(tester).engaged, SliderEngaged.heat);
+          expect(control(tester).locked, isFalse);
+          expect(handle(tester, 'Stop heating'), (t.heat, t.onAccent));
+          expect(tinted(tester), isTrue);
+          expect(opacityOf(tester, 'Stop heating'), 1);
+          expect(opacityOf(tester, 'Heat'), 0);
+          // Nothing else is offered.
+          expect(semantics('Start heating'), findsNothing);
+          expect(semantics('Run the fan only'), findsNothing);
+
+          await slide(tester, 'Stop heating', -0.74);
+          expect(session.sent, isEmpty);
+          await slide(tester, 'Stop heating', -0.76);
+          expect(session.sent, stop);
+          // Once, and never again by itself.
+          await tester.pump(const Duration(minutes: 1));
+          expect(session.sent, stop);
+        });
+      }
+
+      testWidgets('fan only: the fan handle is engaged, and sliding it back '
+          'sends one stop', (tester) async {
+        final session = await open(tester, sampleState(RunPhase.ventilating));
+        expect(control(tester).engaged, SliderEngaged.fan);
+        expect(control(tester).locked, isFalse);
+        expect(handle(tester, 'Stop the fan'), (t.cool, t.onAccent));
+        expect(opacityOf(tester, 'Stop fan'), 1);
+        expect(semantics('Start heating'), findsNothing);
+        expect(semantics('Run the fan only'), findsNothing);
+
+        await slide(tester, 'Stop the fan', 0.74);
+        expect(session.sent, isEmpty);
+        await slide(tester, 'Stop the fan', 0.76);
+        expect(session.sent, stop);
+        await tester.pump(const Duration(minutes: 1));
+        expect(session.sent, stop);
+      });
+
+      // Still switched on, or not readable: the flame handle is engaged in
+      // neutral colours, so the heater can be switched off and nothing can
+      // be started on top of what it is doing.
+      for (final (phase, headline) in [
+        (RunPhase.standby, 'Standby'),
+        (RunPhase.unknown, 'Unknown state'),
+        (RunPhase.priming, 'Priming'),
+      ]) {
+        testWidgets('${phase.name}: the flame handle is engaged in neutral '
+            'colours, and sliding it back sends one stop', (tester) async {
+          final session = await open(tester, sampleState(phase));
+          expect(find.text(headline), findsOneWidget);
+          expect(control(tester).engaged, SliderEngaged.hold);
+          expect(control(tester).locked, isFalse);
+          // The plain look, not the heating one: no wash, a grey track, an
+          // ink handle and no amber under it.
+          expect(washOf(tester), t.base);
+          expect(control(tester).track, t.track);
+          expect(handle(tester, 'Switch the heater off'), (t.ink, t.base));
+          expect(tinted(tester), isFalse);
+          expect(opacityOf(tester, 'Switch off'), 1);
+          expect(find.text('Stop heating'), findsNothing);
+          expect(opacityOf(tester, 'Heat'), 0);
+          expect(opacityOf(tester, 'Fan'), 0);
+          // No start and no fan from here.
+          expect(semantics('Start heating'), findsNothing);
+          expect(semantics('Run the fan only'), findsNothing);
+          expect(enabled(tester, 'Switch the heater off'), isTrue);
+          // The handle is a full touch target at the far end of the track.
+          final size = tester.getSize(semantics('Switch the heater off'));
+          expect(size.shortestSide, greaterThanOrEqualTo(44));
+
+          await slide(tester, 'Switch the heater off', -0.74);
+          expect(session.sent, isEmpty);
+          await slide(tester, 'Switch the heater off', -0.76);
+          expect(session.sent, stop);
+          await tester.pump(const Duration(minutes: 1));
+          expect(session.sent, stop);
+        });
+      }
+
+      testWidgets('cooling down: locked, and no slide sends anything', (
+        tester,
+      ) async {
+        final session = await open(tester, sampleState(RunPhase.coolingDown));
+        expect(control(tester).engaged, SliderEngaged.none);
+        expect(control(tester).locked, isTrue);
+        expect(enabled(tester, 'Start heating'), isFalse);
+        expect(enabled(tester, 'Run the fan only'), isFalse);
+        expect(handle(tester, 'Start heating'), (t.lockFill, t.muted));
+        for (final fraction in [1.0, -1.0]) {
+          await slide(tester, 'Start heating', fraction);
+          await slide(tester, 'Run the fan only', fraction);
+        }
+        await tester.pump(const Duration(minutes: 1));
+        expect(session.sent, isEmpty);
+      });
+
+      testWidgets('fault: both handles at rest, the flame to try again, and '
+          'nothing to stop', (tester) async {
+        final session = await open(
+          tester,
+          sampleState(RunPhase.fault, error: flameOut),
+        );
+        expect(control(tester).engaged, SliderEngaged.none);
+        expect(control(tester).locked, isFalse);
+        expect(control(tester).fault, isTrue);
+        expect(handle(tester, 'Try heating again'), (t.fault, t.onAccent));
+        expect(enabled(tester, 'Try heating again'), isTrue);
+        expect(enabled(tester, 'Run the fan only'), isTrue);
+        expect(find.text('Try again'), findsOneWidget);
+        // Slid towards its own end the flame sends nothing.
+        await slide(tester, 'Try heating again', -1);
+        expect(session.sent, isEmpty);
+        await slide(tester, 'Try heating again', 1);
+        expect(session.sent, const [StartHeating()]);
+      });
+
+      for (final link in [HeaterLink.connecting, HeaterLink.lost]) {
+        testWidgets('${link.name}: locked, whatever the heater was last seen '
+            'doing', (tester) async {
+          final session = await open(
+            tester,
+            sampleState(RunPhase.running),
+            link: link,
+          );
+          for (final phase in RunPhase.values) {
+            session.emit(sampleState(phase));
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
+            expect(control(tester).locked, isTrue, reason: phase.name);
+            expect(
+              control(tester).engaged,
+              SliderEngaged.none,
+              reason: phase.name,
+            );
+            expect(enabled(tester, 'Start heating'), isFalse);
+            expect(enabled(tester, 'Run the fan only'), isFalse);
+            for (final fraction in [1.0, -1.0]) {
+              await slide(tester, 'Start heating', fraction);
+              await slide(tester, 'Run the fan only', fraction);
+            }
+          }
+          await tester.pump(const Duration(minutes: 1));
+          expect(session.sent, isEmpty);
+        });
+      }
+
+      testWidgets('reaching the target leaves the handle where it is, in '
+          'neutral colours; switched off, it goes home without a flash of '
+          'amber', (tester) async {
+        final session = await open(tester, sampleState(RunPhase.running));
+        final far = tester.getTopLeft(semantics('Stop heating'));
+        session.emit(sampleState(RunPhase.standby));
+        await tester.pump();
+        expect(tester.getTopLeft(semantics('Switch the heater off')), far);
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(tester.getTopLeft(semantics('Switch the heater off')), far);
+        expect(handle(tester, 'Switch the heater off'), (t.ink, t.base));
+        expect(tinted(tester), isFalse);
+
+        session.emit(sampleState(RunPhase.off));
+        await tester.pump();
+        expect(tinted(tester), isFalse);
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(handle(tester, 'Start heating'), (t.heat, t.onAccent));
+        expect(enabled(tester, 'Run the fan only'), isTrue);
+        // The next start fills the track with amber as it always did.
+        await slide(tester, 'Start heating', 1);
+        expect(tinted(tester), isTrue);
+        expect(session.sent, const [StartHeating()]);
+      });
+
+      testWidgets('a screen reader can switch a held heater off', (
+        tester,
+      ) async {
+        final handle = tester.ensureSemantics();
+        final session = await open(tester, sampleState(RunPhase.standby));
+        tester.semantics.tap(find.semantics.byLabel('Switch the heater off'));
+        await tester.pump();
+        expect(session.sent, stop);
+        await tester.pump(const Duration(milliseconds: 400));
+        handle.dispose();
+      });
+    });
+  }
 
   group('run time', () {
     testWidgets('counts in the app from the moment heating starts', (
