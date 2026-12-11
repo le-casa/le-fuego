@@ -11,6 +11,7 @@ import 'package:lefuego/src/heater/heater_screen.dart';
 import 'package:lefuego/src/heater/heater_view.dart';
 import 'package:lefuego/src/heater/slide_control.dart';
 import 'package:lefuego/src/screens/add_heater_screen.dart';
+import 'package:lefuego/src/screens/connecting_screen.dart';
 import 'package:lefuego/src/screens/heaters_screen.dart';
 import 'package:lefuego/src/screens/pin_screen.dart';
 import 'package:lefuego/src/screens/settings_screen.dart';
@@ -97,13 +98,84 @@ class Rig {
     await settle(tester);
   }
 
-  /// From first run to the PIN screen of the heater in reach.
-  Future<void> openPin(WidgetTester tester) async {
+  /// From first run to a tap on the heater in reach: the app connects with
+  /// the usual PIN straight away.
+  Future<void> choose(WidgetTester tester) async {
     await tap(tester, find.text('Allow Bluetooth'));
     await tester.pump(const Duration(milliseconds: 300));
     await tap(tester, find.text(heaterName));
   }
+
+  /// From first run to the PIN screen of a heater that turns the usual PIN
+  /// down: three tries, four seconds apart.
+  Future<void> openPin(WidgetTester tester) async {
+    heater.acceptsPin = false;
+    await choose(tester);
+    await tester.pump(const Duration(seconds: 10));
+    await settle(tester);
+    expect(find.byType(PinScreen), findsOneWidget);
+    heater.acceptsPin = true;
+  }
 }
+
+/// A second and further real heaters, for the list. Made-up identifiers.
+SavedHeater savedRealNo(int n) => SavedHeater(
+  id: 'test-heater-$n',
+  name: 'Heater000$n',
+  kind: HeaterKind.real,
+  pin: '0000',
+  family: 'hcalory',
+);
+
+/// Several fake heaters in reach of one fake phone, each on its own link.
+class Fleet {
+  Fleet(int count, {String status = heating25C}) {
+    for (var n = 1; n <= count; n++) {
+      final id = 'test-heater-$n';
+      heaters[id] = FakeHcalory(status: status);
+      radio.nearby.add(hcaloryAdvert(id: id, name: 'Heater000$n'));
+    }
+    // The fake radio records the device before it hands out the link.
+    radio.onConnect = (link) => heaters[radio.connects.last]!.attach(link);
+    bluetooth = RadioBluetooth(radio);
+  }
+
+  final FakeRadio radio = FakeRadio();
+  final Map<String, FakeHcalory> heaters = {};
+  late final RadioBluetooth bluetooth;
+  late final AppModel model;
+
+  List<SavedHeater> get saved => [
+    for (var n = 1; n <= heaters.length; n++) savedRealNo(n),
+  ];
+
+  /// The links that are open now.
+  List<FakeLink> get open => [
+    for (final link in radio.links)
+      if (!link.closed) link,
+  ];
+
+  List<String> get commands => [
+    for (final link in radio.links) ...link.commands,
+  ];
+
+  Future<void> start(WidgetTester tester, {List<SavedHeater>? saved}) async {
+    model = await makeModel(
+      stored: storedHeaters(saved ?? this.saved),
+      bluetooth: bluetooth,
+      connector: bluetooth,
+      scanner: bluetooth,
+    );
+    await pumpApp(tester, model);
+    await settle(tester);
+  }
+}
+
+/// The card of the saved heater [id] in the list of all heaters.
+Finder cardOf(String id) => find.byKey(ValueKey('heater-card-$id'));
+
+Finder inCard(String id, Finder what) =>
+    find.descendant(of: cardOf(id), matching: what);
 
 /// A real heater in the whole app: finding it, adding it with its PIN,
 /// and its screen as the link comes and goes. The phone's radio and the
@@ -177,7 +249,8 @@ void main() {
       expect(find.text('Recognised. Ready to add.'), findsOneWidget);
       expect(find.text('SIM-HEATER-1'), findsOneWidget);
       expect(find.text('SIM-HEATER-2'), findsOneWidget);
-      expect(find.text('Simulated heater, for testing.'), findsNWidgets(2));
+      expect(find.text('Simulated heater, for testing.'), findsOneWidget);
+      expect(find.text('Simulated, with a PIN of its own.'), findsOneWidget);
     });
 
     testWidgets('first run asks the phone for Bluetooth, once', (tester) async {
@@ -239,35 +312,42 @@ void main() {
   });
 
   group('adding a heater', () {
-    testWidgets('asks for the PIN, checks it with the heater, then saves', (
-      tester,
-    ) async {
+    testWidgets('a tap connects with the usual PIN straight away, and saves '
+        'the heater when it takes it: no PIN screen', (tester) async {
       final rig = Rig();
       await rig.start(tester);
-      await rig.openPin(tester);
-      expect(find.byType(PinScreen), findsOneWidget);
-      expect(find.text('Heater PIN'), findsOneWidget);
-      // The factory PIN is offered as a hint, not typed for the owner.
-      expect(find.textContaining('it is 0000'), findsOneWidget);
-      expect(semantics('0 of 4 digits entered'), findsOneWidget);
-      // Nothing has been connected yet, and nothing is saved.
+      await tap(tester, find.text('Allow Bluetooth'));
+      await tester.pump(const Duration(milliseconds: 300));
+      // Nothing has been connected by looking.
       expect(rig.radio.connects, isEmpty);
-      expect(rig.model.heaters, isEmpty);
 
-      await typePin(tester, '0000');
-      await tester.tap(find.text('Add this heater'));
+      await tester.tap(find.text(heaterName));
       await tester.pump();
-      // While the heater is asked, the screen says so and saves nothing.
-      expect(find.text('Connecting'), findsWidgets);
+      await tester.pump(const Duration(milliseconds: 50));
+      // A plain "Connecting", and nothing saved while the heater is asked.
+      expect(find.byType(ConnectingScreen), findsOneWidget);
+      expect(find.byType(PinScreen), findsNothing);
+      expect(find.text('Connecting'), findsOneWidget);
+      expect(find.textContaining('the usual PIN, 0000'), findsOneWidget);
+      // Nothing to press on it but Back.
+      expect(
+        find.descendant(
+          of: find.byType(ConnectingScreen),
+          matching: find.byType(BigButton),
+        ),
+        findsNothing,
+      );
       expect(rig.model.heaters, isEmpty);
 
       await tester.pump(const Duration(seconds: 1));
       await settle(tester);
       expect(rig.model.heaters, [savedReal]);
+      // The PIN that went out is the library's captured frame for 0000.
       expect(rig.radio.links.single.writes.first, commandHex(pinVector));
 
       // Its screen opens on the connection that checked the PIN.
       expect(find.byType(HeaterScreen), findsOneWidget);
+      expect(find.byType(PinScreen), findsNothing);
       expect(find.text(heaterName), findsOneWidget);
       expect(find.text('CONNECTED'), findsOneWidget);
       expect(find.text('Heating'), findsOneWidget);
@@ -279,17 +359,55 @@ void main() {
       expect(rig.commands, isEmpty);
     });
 
-    testWidgets('a refused PIN says so, saves nothing, and can be tried '
-        'again', (tester) async {
+    testWidgets('the usual PIN refused: two more tries, then the PIN '
+        'screen, and nothing saved', (tester) async {
       final rig = Rig();
       rig.heater.acceptsPin = false;
       await rig.start(tester);
+      await rig.choose(tester);
+      await tester.pump(const Duration(seconds: 1));
+      // Still a plain "Connecting" between the tries.
+      expect(find.byType(ConnectingScreen), findsOneWidget);
+      expect(find.text('Connecting'), findsOneWidget);
+      expect(rig.radio.links, hasLength(1));
+
+      await tester.pump(const Duration(seconds: 9));
+      await settle(tester);
+      expect(rig.radio.links, hasLength(3));
+      expect(find.byType(ConnectingScreen), findsNothing);
+      expect(find.byType(PinScreen), findsOneWidget);
+      expect(find.text('PIN needed'), findsOneWidget);
+      expect(
+        find.textContaining('did not take the usual PIN, 0000'),
+        findsOneWidget,
+      );
+      expect(semantics('0 of 4 digits entered'), findsOneWidget);
+      expect(rig.model.heaters, isEmpty);
+      for (final link in rig.radio.links) {
+        expect(link.closed, isTrue);
+        expect(link.writes, [commandHex(pinVector)]);
+      }
+      // No more tries by itself, however long the PIN screen stays open.
+      await tester.pump(const Duration(minutes: 5));
+      expect(rig.radio.links, hasLength(3));
+      expect(rig.radio.scanning, isFalse);
+    });
+
+    testWidgets('a PIN the owner types gets one try: refused says so, the '
+        'right one adds the heater', (tester) async {
+      final rig = Rig();
+      await rig.start(tester);
       await rig.openPin(tester);
+      expect(rig.radio.links, hasLength(3));
+
+      rig.heater.acceptsPin = false;
       await typePin(tester, '1234');
       await tester.tap(find.text('Add this heater'));
+      await tester.pump();
+      // While the heater is asked, the screen says so and saves nothing.
+      expect(find.text('Connecting'), findsWidgets);
       await tester.pump(const Duration(seconds: 1));
       await settle(tester);
-
       expect(find.byType(PinScreen), findsOneWidget);
       expect(find.text('PIN refused'), findsOneWidget);
       expect(
@@ -299,66 +417,139 @@ void main() {
       expect(rig.model.heaters, isEmpty);
       // The digits are cleared for another go, and the link was let go.
       expect(semantics('0 of 4 digits entered'), findsOneWidget);
-      expect(rig.radio.links.single.closed, isTrue);
+      expect(rig.radio.links, hasLength(4));
+      expect(rig.radio.links.last.closed, isTrue);
+      expect(
+        rig.radio.links.last.writes.first,
+        withByte(commandHex(pinVector), {13: 1, 14: 2, 15: 3, 16: 4}),
+      );
       // The wrong PIN is not sent again by itself.
       await tester.pump(const Duration(minutes: 1));
-      expect(rig.radio.links, hasLength(1));
+      expect(rig.radio.links, hasLength(4));
 
       // The right one, typed by the owner.
       rig.heater.acceptsPin = true;
-      await typePin(tester, '0');
+      await typePin(tester, '4');
       expect(find.text('Heater PIN'), findsOneWidget);
-      await typePin(tester, '000');
+      await typePin(tester, '071');
       await tester.tap(find.text('Add this heater'));
       await tester.pump(const Duration(seconds: 1));
       await settle(tester);
       expect(find.byType(HeaterScreen), findsOneWidget);
-      expect(rig.model.heaters, [savedReal]);
+      expect(rig.model.heaters, [
+        const SavedHeater(
+          id: heaterId,
+          name: heaterName,
+          kind: HeaterKind.real,
+          pin: '4071',
+          family: 'hcalory',
+        ),
+      ]);
+      expect(rig.radio.links, hasLength(5));
       expect(rig.commands, isEmpty);
     });
 
-    testWidgets('a heater that goes out of reach is not added', (tester) async {
-      final rig = Rig();
-      await rig.start(tester);
-      await rig.openPin(tester);
-      // Let the search on the screen underneath finish, then the heater
-      // goes away.
-      await tester.pump(const Duration(seconds: 9));
-      rig.radio.nearby.clear();
-      await typePin(tester, '0000');
-      await tester.tap(find.text('Add this heater'));
-      await tester.pump(const Duration(seconds: 11));
-      await settle(tester);
-      expect(find.text('No answer'), findsOneWidget);
-      expect(rig.model.heaters, isEmpty);
-      expect(rig.radio.connects, isEmpty);
-      // No retry in the background: the owner decides.
-      await tester.pump(const Duration(minutes: 1));
-      expect(rig.radio.scanning, isFalse);
-    });
-
-    testWidgets('a heater that connects and gives no reading is not added', (
-      tester,
-    ) async {
+    testWidgets('a heater that connects and never answers the usual PIN: '
+        'three tries, then the PIN screen says what is known', (tester) async {
       final rig = Rig();
       rig.heater.answers = false;
       await rig.start(tester);
-      await rig.openPin(tester);
-      await typePin(tester, '0000');
-      await tester.tap(find.text('Add this heater'));
+      await rig.choose(tester);
       await tester.pump(const Duration(seconds: 12));
+      expect(find.byType(ConnectingScreen), findsOneWidget);
+      await tester.pump(const Duration(seconds: 30));
       await settle(tester);
-      expect(find.text('Not let in'), findsOneWidget);
-      expect(find.textContaining('The PIN may be wrong'), findsOneWidget);
+      expect(rig.radio.links, hasLength(3));
+      expect(find.byType(PinScreen), findsOneWidget);
+      expect(find.text('PIN needed'), findsOneWidget);
+      expect(
+        find.textContaining('did not let the app in with the usual PIN'),
+        findsOneWidget,
+      );
+      expect(rig.model.heaters, isEmpty);
+      expect(rig.radio.links.every((link) => link.closed), isTrue);
+      expectNoTextCutOff(tester, 'PIN needed, not let in');
+    });
+
+    testWidgets('a heater that goes out of reach is not added, and no PIN '
+        'is asked for: "Connecting" says so and offers another try', (
+      tester,
+    ) async {
+      final rig = Rig();
+      await rig.start(tester);
+      await tap(tester, find.text('Allow Bluetooth'));
+      // Let the search finish, then the heater goes away.
+      await tester.pump(const Duration(seconds: 9));
+      rig.radio.nearby.clear();
+      await tap(tester, find.text(heaterName));
+      expect(find.text('Connecting'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 11));
+      await settle(tester);
+      expect(find.byType(ConnectingScreen), findsOneWidget);
+      expect(find.byType(PinScreen), findsNothing);
+      expect(find.text('No answer'), findsOneWidget);
+      expect(rig.model.heaters, isEmpty);
+      expect(rig.radio.connects, isEmpty);
+      expectNoTextCutOff(tester, 'no answer');
+      expectTouchTargets(tester, 'no answer');
+      // No retry in the background: the owner decides.
+      await tester.pump(const Duration(minutes: 1));
+      expect(rig.radio.scanning, isFalse);
+
+      // Back in reach, and the owner tries again.
+      rig.radio.nearby.add(hcaloryAdvert());
+      await tester.tap(find.text('Try again'));
+      await tester.pump();
+      expect(find.text('Connecting'), findsOneWidget);
+      expect(find.text('Try again'), findsNothing);
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      expect(find.byType(HeaterScreen), findsOneWidget);
+      expect(rig.model.heaters, [savedReal]);
+    });
+
+    testWidgets('leaving "Connecting" calls the check off', (tester) async {
+      final rig = Rig();
+      rig.heater.answers = false;
+      await rig.start(tester);
+      await rig.choose(tester);
+      await tester.pump(const Duration(seconds: 1));
+      await tap(tester, semantics('Back to the search'));
+      expect(find.byType(AddHeaterScreen), findsOneWidget);
+      await tester.pump(const Duration(minutes: 2));
       expect(rig.model.heaters, isEmpty);
       expect(rig.radio.links.single.closed, isTrue);
+      expect(rig.radio.links, hasLength(1));
+    });
+
+    testWidgets('going to the background calls the check off too: no PIN '
+        'is tried while the app is not in front', (tester) async {
+      final rig = Rig();
+      rig.heater.acceptsPin = false;
+      await rig.start(tester);
+      await rig.choose(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(rig.radio.links, hasLength(1));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump(const Duration(minutes: 5));
+      expect(rig.radio.links, hasLength(1));
+      expect(rig.radio.scanning, isFalse);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settle(tester);
+      // Back in front: said, with the way to try again, and nothing saved.
+      expect(find.byType(ConnectingScreen), findsOneWidget);
+      expect(find.text('Not connected'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+      expect(rig.model.heaters, isEmpty);
+      await tester.pump(const Duration(minutes: 5));
+      expect(rig.radio.links, hasLength(1));
     });
 
     testWidgets('leaving the PIN screen calls the check off', (tester) async {
       final rig = Rig();
-      rig.heater.answers = false;
       await rig.start(tester);
       await rig.openPin(tester);
+      rig.heater.answers = false;
       await typePin(tester, '0000');
       await tester.tap(find.text('Add this heater'));
       await tester.pump(const Duration(seconds: 1));
@@ -366,15 +557,15 @@ void main() {
       expect(find.byType(AddHeaterScreen), findsOneWidget);
       await tester.pump(const Duration(seconds: 30));
       expect(rig.model.heaters, isEmpty);
-      expect(rig.radio.links.single.closed, isTrue);
-      expect(rig.radio.links, hasLength(1));
+      expect(rig.radio.links, hasLength(4));
+      expect(rig.radio.links.last.closed, isTrue);
     });
 
     testWidgets('the keypad rests while the heater is asked', (tester) async {
       final rig = Rig();
-      rig.heater.answers = false;
       await rig.start(tester);
       await rig.openPin(tester);
+      rig.heater.answers = false;
       await typePin(tester, '0000');
       await tester.tap(find.text('Add this heater'));
       await tester.pump(const Duration(seconds: 1));
@@ -394,9 +585,9 @@ void main() {
         tester,
       ) async {
         final rig = Rig();
-        rig.heater.acceptsPin = false;
         await rig.start(tester, phone: phone);
         await rig.openPin(tester);
+        expect(find.text('PIN needed'), findsOneWidget);
         expectNoTextCutOff(tester, 'PIN on ${phone.name}');
         expectTouchTargets(tester, 'PIN on ${phone.name}');
         final cells = tester.getRect(find.byKey(const ValueKey('pin-cell-0')));
@@ -416,7 +607,7 @@ void main() {
           );
         }
 
-        await answer('PIN refused', () {});
+        await answer('PIN refused', () => rig.heater.acceptsPin = false);
         await answer('Not let in', () => rig.heater.answers = false);
         await answer(
           'Bluetooth is off',
@@ -443,6 +634,67 @@ void main() {
         await tester.pump(const Duration(seconds: 9));
         await answer('No answer', () => rig.radio.nearby.clear());
         expect(rig.model.heaters, isEmpty);
+      });
+
+      testWidgets('every answer of "Connecting" fits ${phone.name}', (
+        tester,
+      ) async {
+        final rig = Rig();
+        rig.radio.radioState = RadioState.off;
+        await rig.start(tester, phone: phone);
+        // The search cannot run with Bluetooth off, so the heater is
+        // chosen as a search found it earlier.
+        rig.model.choose(
+          FoundHeater(
+            id: heaterId,
+            name: heaterName,
+            note: 'Recognised. Ready to add.',
+            signal: SignalStrength.strong,
+            family: 'hcalory',
+            defaultPin: hcalory.defaultPin,
+          ),
+        );
+        await tester.pump(const Duration(seconds: 1));
+        await settle(tester);
+        final status = tester.getRect(find.byType(StatusBlock));
+
+        Future<void> answer(String headline, void Function() arrange) async {
+          expect(find.text(headline), findsOneWidget);
+          expectNoTextCutOff(tester, '$headline on ${phone.name}');
+          expectTouchTargets(tester, '$headline on ${phone.name}');
+          expect(tester.getRect(find.byType(StatusBlock)), status);
+          arrange();
+          await tester.tap(find.text('Try again'));
+          await tester.pump(const Duration(seconds: 12));
+          await settle(tester);
+        }
+
+        await answer(
+          'Bluetooth is off',
+          () => rig.radio.radioState = RadioState.unauthorized,
+        );
+        await answer(
+          'Not allowed',
+          () => rig.radio.radioState = RadioState.unknown,
+        );
+        await answer('No Bluetooth', () {
+          rig.radio
+            ..radioState = RadioState.on
+            ..connectError = const RadioException(RadioFailure.connectFailed);
+        });
+        await answer('Not connected', () {
+          rig.radio.connectError = const RadioException(
+            RadioFailure.missingCharacteristic,
+          );
+        });
+        await answer('Not recognised', () => rig.radio.nearby.clear());
+        await answer('No answer', () {
+          rig.radio
+            ..connectError = null
+            ..nearby.add(hcaloryAdvert());
+        });
+        expect(find.byType(HeaterScreen), findsOneWidget);
+        expect(rig.model.heaters, [savedReal]);
       });
     }
   });
@@ -626,16 +878,89 @@ void main() {
       await rig.start(tester, saved: [savedReal]);
       await tester.pump(const Duration(seconds: 1));
       expect(semantics('Set to 40 °C'), findsOneWidget);
+      // At the top of the range the up arrow has nothing to choose.
+      await tester.tap(semantics('Raise'), warnIfMissed: false);
+      await tester.pump(const Duration(seconds: 1));
+      expect(rig.commands, isEmpty);
+
       await tester.tap(semantics('Lower'));
       await tester.pump();
+      // The number changes at once; the command follows the last tap.
+      expect(semantics('Set to 39 °C, not confirmed yet'), findsOneWidget);
+      expect(rig.commands, isEmpty);
+      await tester.pump(const Duration(milliseconds: 700));
       // 39 °C is 102 °F: the captured 103 °F frame with its value changed.
       expect(rig.commands, [
         withByte(commandHex('Set target temperature 103 F'), {12: 102}),
       ]);
-      // At the top of the range the up arrow has nothing to send.
-      await tester.tap(semantics('Raise'), warnIfMissed: false);
-      await tester.pump();
+      await tester.pump(const Duration(seconds: 30));
       expect(rig.commands, hasLength(1));
+    });
+
+    testWidgets('twenty quick taps send one captured-shape target frame, '
+        'with the final value', (tester) async {
+      final rig = Rig();
+      await rig.start(tester, saved: [savedReal]);
+      await tester.pump(const Duration(seconds: 1));
+      expect(semantics('Set to 25 °C'), findsOneWidget);
+      for (var i = 0; i < 20; i++) {
+        await tester.tap(semantics('Raise'));
+        await tester.pump(const Duration(milliseconds: 120));
+      }
+      // The heater's range ends at 40 °C.
+      expect(semantics('Set to 40 °C, not confirmed yet'), findsOneWidget);
+      // The heater kept pushing its old 25 °C the whole time.
+      expect(rig.commands, isEmpty);
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(rig.commands, [
+        withByte(commandHex('Set target temperature 27 C'), {12: 40}),
+      ]);
+      await tester.pump(const Duration(seconds: 30));
+      expect(rig.commands, hasLength(1));
+    });
+
+    testWidgets('dragging the scale sends one frame when the finger lifts', (
+      tester,
+    ) async {
+      final rig = Rig();
+      await rig.start(tester, saved: [savedReal]);
+      await tester.pump(const Duration(seconds: 1));
+      final scale = find.byKey(const ValueKey('setpoint-scale'));
+      final gesture = await tester.startGesture(tester.getCenter(scale));
+      // 12 px a degree: 24 px down is two degrees up.
+      for (var i = 0; i < 6; i++) {
+        await gesture.moveBy(const Offset(0, 4));
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      expect(semantics('Set to 27 °C, not confirmed yet'), findsOneWidget);
+      expect(rig.commands, isEmpty);
+      await gesture.up();
+      await tester.pump();
+      // The library's captured frame for 27 °C, byte for byte.
+      expect(rig.commands, [commandHex('Set target temperature 27 C')]);
+      await tester.pump(const Duration(seconds: 30));
+      expect(rig.commands, hasLength(1));
+    });
+
+    testWidgets('a link lost before the delayed send: nothing is sent, then '
+        'or after the heater is back', (tester) async {
+      final rig = Rig();
+      await rig.start(tester, saved: [savedReal]);
+      await tester.pump(const Duration(seconds: 1));
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(semantics('Raise'));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(semantics('Set to 28 °C, not confirmed yet'), findsOneWidget);
+      rig.radio.links.single.drop();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Not connected'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 30));
+      // Found again by itself; the value chosen before is not sent now.
+      expect(find.text('CONNECTED'), findsOneWidget);
+      expect(semantics('Set to 25 °C'), findsOneWidget);
+      expect(rig.commands, isEmpty);
     });
 
     testWidgets('a command that fails on the way is said and not repeated', (
@@ -760,17 +1085,125 @@ void main() {
       );
     });
 
-    testWidgets('a refused PIN on a saved heater points to Settings', (
+    testWidgets('a refused PIN: two more tries a few seconds apart, then '
+        'the PIN screen, and no more tries', (tester) async {
+      final rig = Rig();
+      rig.heater.acceptsPin = false;
+      await rig.start(tester, saved: [savedReal]);
+      await tester.pump(const Duration(seconds: 1));
+      // Between the tries the screen says "Connecting", nothing else.
+      expect(find.byType(HeaterScreen), findsOneWidget);
+      expect(find.text('Connecting'), findsOneWidget);
+      expect(rig.radio.links, hasLength(1));
+      await tester.pump(const Duration(seconds: 9));
+      await settle(tester);
+      expect(rig.radio.links, hasLength(3));
+
+      // The PIN screen comes up by itself, over the heater's screen.
+      expect(find.byType(PinScreen), findsOneWidget);
+      expect(find.text('PIN refused'), findsOneWidget);
+      expect(
+        find.textContaining('did not accept the PIN saved for it'),
+        findsOneWidget,
+      );
+      expect(semantics('Back to the heater'), findsOneWidget);
+      expectNoTextCutOff(tester, 'PIN refused, saved heater');
+      // The same PIN is not tried again: not after 30 seconds, not ever.
+      await tester.pump(const Duration(minutes: 10));
+      expect(rig.radio.links, hasLength(3));
+      expect(rig.radio.scanning, isFalse);
+
+      // A wrong PIN typed: one try, said, and the saved PIN is kept.
+      await typePin(tester, '1111');
+      await tester.tap(find.text('Sign in'));
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      expect(find.byType(PinScreen), findsOneWidget);
+      expect(find.text('PIN refused'), findsOneWidget);
+      expect(rig.radio.links, hasLength(4));
+      expect(rig.model.heater(heaterId)!.pin, '0000');
+      await tester.pump(const Duration(minutes: 10));
+      expect(rig.radio.links, hasLength(4));
+
+      // The right one: kept, and the heater's screen is back.
+      rig.heater.acceptsPin = true;
+      await typePin(tester, '4071');
+      await tester.tap(find.text('Sign in'));
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      expect(find.byType(PinScreen), findsNothing);
+      expect(find.byType(HeaterScreen), findsOneWidget);
+      expect(find.text('CONNECTED'), findsOneWidget);
+      expect(rig.model.heater(heaterId)!.pin, '4071');
+      expect(rig.radio.links, hasLength(5));
+      expect(
+        rig.radio.links.last.writes.first,
+        withByte(commandHex(pinVector), {13: 4, 14: 0, 15: 7, 16: 1}),
+      );
+      expect(rig.commands, isEmpty);
+    });
+
+    testWidgets('leaving the PIN screen: the heater\'s screen says why, the '
+        'PIN screen does not come straight back, and nothing is tried', (
       tester,
     ) async {
       final rig = Rig();
       rig.heater.acceptsPin = false;
       await rig.start(tester, saved: [savedReal]);
-      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 10));
+      await settle(tester);
+      expect(find.byType(PinScreen), findsOneWidget);
+      await tap(tester, semantics('Back to the heater'));
+      expect(find.byType(PinScreen), findsNothing);
       expect(find.text('Not connected'), findsOneWidget);
       expect(sentenceText(tester), contains('refused the PIN'));
+      expect(sentenceText(tester), contains('in Settings, under PIN'));
       await tester.pump(const Duration(minutes: 5));
-      expect(rig.radio.links, hasLength(1));
+      expect(find.byType(PinScreen), findsNothing);
+      expect(rig.radio.links, hasLength(3));
+
+      // Coming back to the app asks again, and still tries nothing.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump(const Duration(minutes: 1));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settle(tester);
+      expect(find.byType(PinScreen), findsOneWidget);
+      await tester.pump(const Duration(minutes: 5));
+      expect(rig.radio.links, hasLength(3));
+    });
+
+    testWidgets('a heater that connects and never answers the PIN: three '
+        'tries, then the PIN screen says it may be the PIN or the distance', (
+      tester,
+    ) async {
+      final rig = Rig();
+      rig.heater.answers = false;
+      await rig.start(tester, saved: [savedReal]);
+      await tester.pump(const Duration(seconds: 45));
+      await settle(tester);
+      expect(rig.radio.links, hasLength(3));
+      expect(find.byType(PinScreen), findsOneWidget);
+      expect(find.text('Not let in'), findsOneWidget);
+      expect(find.textContaining('or the heater too far away'), findsOneWidget);
+      expectNoTextCutOff(tester, 'not let in, saved heater');
+      await tap(tester, semantics('Back to the heater'));
+      expect(sentenceText(tester), contains('did not let the app in'));
+      await tester.pump(const Duration(minutes: 5));
+      expect(rig.radio.links, hasLength(3));
+    });
+
+    testWidgets('a heater that is only out of reach is looked for again and '
+        'again, and never asked about its PIN', (tester) async {
+      final rig = Rig();
+      rig.radio.nearby.clear();
+      await rig.start(tester, saved: [savedReal]);
+      await tester.pump(const Duration(minutes: 5));
+      expect(find.byType(PinScreen), findsNothing);
+      expect(rig.radio.scansStarted, greaterThan(6));
+      expect(rig.radio.connects, isEmpty);
+      rig.radio.nearby.add(hcaloryAdvert());
+      await tester.pump(const Duration(seconds: 45));
+      expect(find.text('CONNECTED'), findsOneWidget);
     });
 
     testWidgets('forgetting it lets the connection go', (tester) async {
@@ -794,32 +1227,257 @@ void main() {
     });
   });
 
-  group('with the demo heater saved too', () {
-    testWidgets('in the list a real heater is not connected, and says so', (
+  group('the list of all heaters', () {
+    testWidgets('is live: a real heater is connected and its card shows '
+        'its state and cabin temperature', (tester) async {
+      final rig = Rig();
+      await rig.start(tester, saved: [savedDemo, savedReal]);
+      expect(find.byType(HeatersScreen), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(rig.radio.connects, [heaterId]);
+      expect(inCard(heaterId, find.text(heaterName)), findsOneWidget);
+      expect(inCard(heaterId, find.text('Heating to 25 °C')), findsOneWidget);
+      expect(inCard(heaterId, find.text('CONNECTED')), findsOneWidget);
+      expect(inCard(heaterId, semantics('Cabin: 19 °C')), findsOneWidget);
+      expect(find.text('DEMO HEATER'), findsOneWidget);
+
+      // It follows the heater.
+      rig.heater.push(offAfterManualStop);
+      await tester.pump();
+      await tester.pump();
+      expect(inCard(heaterId, find.text('Off')), findsOneWidget);
+      expect(inCard(heaterId, semantics('Cabin: 32 °C')), findsOneWidget);
+      expectNoTextCutOff(tester, 'live list');
+      // Showing the list sent nothing but the PIN and the clock.
+      await tester.pump(const Duration(minutes: 1));
+      expect(rig.commands, isEmpty);
+    });
+
+    testWidgets('into a heater and back again keeps the same connection', (
       tester,
     ) async {
       final rig = Rig();
       await rig.start(tester, saved: [savedDemo, savedReal]);
-      expect(find.byType(HeatersScreen), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      final link = rig.radio.links.single;
+
+      await tap(tester, cardOf(heaterId));
+      expect(rig.model.stack.last, isA<HeaterRoute>());
+      // Connected already: no "Connecting" on the way in.
+      expect(find.text('CONNECTED'), findsOneWidget);
+      expect(find.text('Heating'), findsOneWidget);
+      expect(semantics('Cabin: 19 °C'), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
-      expect(rig.radio.connects, isEmpty);
-      expect(find.text('NOT CONNECTED'), findsOneWidget);
-      expect(find.text('DEMO HEATER'), findsOneWidget);
-      final card = find.byKey(const ValueKey('heater-card-$heaterId'));
+      expect(rig.radio.links, hasLength(1));
+      expect(link.closed, isFalse);
+
+      await tap(tester, semantics('Back to all heaters'));
+      expect(find.byType(HeatersScreen), findsOneWidget);
+      expect(inCard(heaterId, find.text('CONNECTED')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      expect(rig.radio.links, hasLength(1));
+      expect(link.closed, isFalse);
+
+      // And in again, by way of Settings and back.
+      await tap(tester, cardOf(heaterId));
+      await tap(tester, semantics('Settings'));
+      await tap(tester, semantics('Back to the heater'));
+      await tap(tester, semantics('Back to all heaters'));
+      expect(rig.radio.links, hasLength(1));
+      expect(link.closed, isFalse);
+      expect(rig.radio.scansStarted, 1);
+      // One PIN went out in all that, and no command.
       expect(
-        find.descendant(of: card, matching: find.text('Not connected')),
+        link.writes.where((hex) => hex == commandHex(pinVector)),
+        hasLength(1),
+      );
+      expect(rig.commands, isEmpty);
+    });
+
+    testWidgets('two real heaters are both connected at once, each on its '
+        'own link', (tester) async {
+      final fleet = Fleet(2);
+      fleet.heaters['test-heater-2']!.status = gearLevel5;
+      await fleet.start(tester);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(fleet.radio.connects, ['test-heater-1', 'test-heater-2']);
+      expect(fleet.open, hasLength(2));
+      expect(fleet.radio.connectedWhileScanning, isFalse);
+      expect(
+        inCard('test-heater-1', find.text('Heating to 25 °C')),
         findsOneWidget,
       );
+      expect(
+        inCard('test-heater-2', find.text('Heating at level 5')),
+        findsOneWidget,
+      );
+      expect(find.text('CONNECTED'), findsNWidgets(2));
 
-      // Opening it connects; going back lets go.
-      await tap(tester, card);
-      await tester.pump(const Duration(seconds: 1));
-      expect(find.text('CONNECTED'), findsOneWidget);
-      expect(rig.model.stack.last, isA<HeaterRoute>());
-      await tap(tester, semantics('Back to all heaters'));
+      // One going away does not touch the other.
+      fleet.radio.nearby.removeWhere((a) => a.id == 'test-heater-2');
+      fleet.heaters['test-heater-2']!.link!.drop();
       await tester.pump();
-      expect(rig.radio.links.single.closed, isTrue);
-      expect(find.text('NOT CONNECTED'), findsOneWidget);
+      await tester.pump();
+      expect(
+        inCard('test-heater-2', find.text('Connection lost')),
+        findsOneWidget,
+      );
+      expect(inCard('test-heater-1', find.text('CONNECTED')), findsOneWidget);
+      expect(fleet.open, hasLength(1));
+      await tester.pump(const Duration(minutes: 1));
+      expect(fleet.commands, isEmpty);
+    });
+
+    testWidgets('a heater out of reach says so on its card, under its own '
+        'name, and is found again by itself', (tester) async {
+      final rig = Rig();
+      rig.radio.nearby.clear();
+      await rig.start(tester, saved: [savedDemo, savedReal]);
+      // Looking for it, and saying so.
+      expect(inCard(heaterId, find.text('Connecting')), findsOneWidget);
+      expect(inCard(heaterId, find.text('CONNECTING')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 11));
+      await tester.pump();
+      expect(inCard(heaterId, find.text(heaterName)), findsOneWidget);
+      expect(inCard(heaterId, find.text('Out of reach')), findsOneWidget);
+      expect(inCard(heaterId, find.text('NOT CONNECTED')), findsOneWidget);
+      // No reading is shown for it.
+      expect(inCard(heaterId, semantics('Cabin: no reading')), findsOneWidget);
+      expectNoTextCutOff(tester, 'out of reach');
+
+      rig.radio.nearby.add(hcaloryAdvert());
+      await tester.pump(const Duration(seconds: 20));
+      await tester.pump();
+      expect(inCard(heaterId, find.text('CONNECTED')), findsOneWidget);
+    });
+
+    testWidgets('Bluetooth off is said on the card', (tester) async {
+      final rig = Rig();
+      rig.radio.radioState = RadioState.off;
+      await rig.start(tester, saved: [savedDemo, savedReal]);
+      await tester.pump(const Duration(seconds: 1));
+      expect(inCard(heaterId, find.text('Bluetooth is off')), findsOneWidget);
+      // The demo heater next to it carries on.
+      expect(find.text('DEMO HEATER'), findsOneWidget);
+    });
+
+    testWidgets('a heater that refuses its PIN: the card says "PIN needed" '
+        'and leads to the PIN screen, not to a screen of dashes', (
+      tester,
+    ) async {
+      final rig = Rig();
+      rig.heater.acceptsPin = false;
+      await rig.start(tester, saved: [savedDemo, savedReal]);
+      await tester.pump(const Duration(seconds: 10));
+      await settle(tester);
+      // The list is not interrupted by a PIN screen of its own accord.
+      expect(find.byType(HeatersScreen), findsOneWidget);
+      expect(find.byType(PinScreen), findsNothing);
+      expect(inCard(heaterId, find.text('PIN needed')), findsOneWidget);
+      expect(inCard(heaterId, find.text('NOT CONNECTED')), findsOneWidget);
+      expect(rig.radio.links, hasLength(3));
+
+      await tap(tester, cardOf(heaterId));
+      expect(find.byType(PinScreen), findsOneWidget);
+      expect(find.byType(HeaterScreen), findsNothing);
+      expect(find.text('PIN refused'), findsOneWidget);
+      expect(semantics('Back to all heaters'), findsOneWidget);
+      await tap(tester, semantics('Back to all heaters'));
+      expect(find.byType(HeatersScreen), findsOneWidget);
+      await tester.pump(const Duration(minutes: 5));
+      expect(rig.radio.links, hasLength(3));
+
+      // With the right PIN the heater's own screen follows, over the list.
+      await tap(tester, cardOf(heaterId));
+      rig.heater.acceptsPin = true;
+      await typePin(tester, '4071');
+      await tester.tap(find.text('Sign in'));
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      expect(find.byType(HeaterScreen), findsOneWidget);
+      expect(find.text('CONNECTED'), findsOneWidget);
+      expect(rig.model.stack.map((r) => r.key), [
+        'heaters',
+        'heater:$heaterId',
+      ]);
+      expect(rig.model.heater(heaterId)!.pin, '4071');
+      await tap(tester, semantics('Back to all heaters'));
+      expect(inCard(heaterId, find.text('CONNECTED')), findsOneWidget);
+    });
+
+    testWidgets('background: every connection is let go; foreground: all '
+        'are opened again', (tester) async {
+      final fleet = Fleet(2);
+      await fleet.start(tester);
+      await tester.pump(const Duration(seconds: 2));
+      expect(fleet.open, hasLength(2));
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(fleet.open, isEmpty);
+      final written = [
+        for (final link in fleet.radio.links) link.writes.length,
+      ];
+      await tester.pump(const Duration(minutes: 10));
+      expect(fleet.radio.links, hasLength(2));
+      expect(fleet.radio.scanning, isFalse);
+      expect([
+        for (final link in fleet.radio.links) link.writes.length,
+      ], written);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(fleet.open, hasLength(2));
+      expect(find.text('CONNECTED'), findsNWidgets(2));
+      expect(fleet.commands, isEmpty);
+    });
+
+    testWidgets('at most four are connected at once; a fifth says "Open to '
+        'connect" and is connected when it is opened', (tester) async {
+      final fleet = Fleet(5);
+      await fleet.start(tester);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump();
+      expect(AppModel.maxLinks, 4);
+      expect(fleet.open, hasLength(4));
+      expect(fleet.radio.connects, [
+        'test-heater-1',
+        'test-heater-2',
+        'test-heater-3',
+        'test-heater-4',
+      ]);
+      await tester.scrollUntilVisible(
+        cardOf('test-heater-5'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
+      expect(
+        inCard('test-heater-5', find.text('Open to connect')),
+        findsOneWidget,
+      );
+      expect(
+        inCard('test-heater-5', find.text('NOT CONNECTED')),
+        findsOneWidget,
+      );
+      // It is not looked for in the meantime.
+      await tester.pump(const Duration(minutes: 2));
+      expect(fleet.radio.connects, hasLength(4));
+
+      // Opening it connects it; the last of the others gives way.
+      await tap(tester, cardOf('test-heater-5'));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(find.byType(HeaterScreen), findsOneWidget);
+      expect(find.text('CONNECTED'), findsOneWidget);
+      expect(fleet.radio.connects.last, 'test-heater-5');
+      expect(fleet.open, hasLength(4));
+      expect(fleet.heaters['test-heater-4']!.link!.closed, isTrue);
+      expect(fleet.heaters['test-heater-1']!.link!.closed, isFalse);
+      expect(fleet.commands, isEmpty);
     });
 
     testWidgets('the demo heater uses no Bluetooth', (tester) async {

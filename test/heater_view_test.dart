@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:aio_cdh_dart/aio_cdh_dart.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lefuego/src/bluetooth/heater_driver.dart';
 import 'package:lefuego/src/heater/error_copy.dart';
 import 'package:lefuego/src/heater/heater_view.dart';
 import 'package:lefuego/src/heater/run_clock.dart';
@@ -613,6 +614,188 @@ void main() {
       expect(run.elapsed, isNull);
       run.update(RunPhase.off);
       expect(run.elapsed, Duration.zero);
+    });
+  });
+
+  group('a setpoint by value', () {
+    final heatingTo21 = sampleState(RunPhase.running);
+
+    test('the range is the heater\'s, in what the screen shows', () {
+      expect(viewOf(heatingTo21).setpointRange, (min: 8, max: 32));
+      expect(
+        viewOf(heatingTo21, unit: TemperatureUnit.fahrenheit).setpointRange,
+        (min: 46, max: 90),
+      );
+      expect(
+        viewOf(sampleState(RunPhase.running, heatingMode: HeatingMode.level))
+            .setpointRange,
+        (min: 1, max: 10),
+      );
+      // Nothing can be set while the heater cools down.
+      expect(viewOf(sampleState(RunPhase.coolingDown)).setpointRange, isNull);
+    });
+
+    test('a step is one whole unit, held inside the range', () {
+      final view = viewOf(heatingTo21);
+      expect(view.stepFrom(21, 1), 22);
+      expect(view.stepFrom(21, -1), 20);
+      expect(view.stepFrom(32, 1), 32);
+      expect(view.stepFrom(8, -1), 8);
+      expect(viewOf(sampleState(RunPhase.coolingDown)).stepFrom(21, 1), isNull);
+    });
+
+    test('the command carries the value itself, from wherever the heater '
+        'is', () {
+      final view = viewOf(heatingTo21);
+      expect(view.commandFor(30), const SetTargetTemperature(30));
+      expect(view.commandFor(8), const SetTargetTemperature(8));
+      // What the heater already has needs no command.
+      expect(view.commandFor(21), isNull);
+      // Outside the range it is the nearest end.
+      expect(view.commandFor(99), const SetTargetTemperature(32));
+      final level = viewOf(
+        sampleState(RunPhase.running, heatingMode: HeatingMode.level),
+      );
+      expect(level.commandFor(10), const SetHeatingLevel(10));
+      expect(level.commandFor(6), isNull);
+      final fan = viewOf(sampleState(RunPhase.ventilating));
+      expect(fan.commandFor(1), const SetFanLevel(1));
+      expect(viewOf(sampleState(RunPhase.coolingDown)).commandFor(25), isNull);
+    });
+
+    test('in Fahrenheit the command is the Celsius for the degree shown', () {
+      final view = viewOf(heatingTo21, unit: TemperatureUnit.fahrenheit);
+      final command = view.commandFor(75) as SetTargetTemperature;
+      expect(command.celsius, closeTo((75 - 32) * 5 / 9, 1e-9));
+      expect(view.commandFor(70), isNull);
+    });
+
+    test('the heater confirms a value by reporting it', () {
+      expect(viewOf(heatingTo21).confirms(21), isTrue);
+      expect(viewOf(heatingTo21).confirms(22), isFalse);
+      final level = viewOf(
+        sampleState(RunPhase.running, heatingMode: HeatingMode.level),
+      );
+      expect(level.confirms(6), isTrue);
+      expect(level.confirms(21), isFalse);
+      expect(viewOf(sampleState(RunPhase.coolingDown)).confirms(21), isFalse);
+    });
+
+    test('a heater that counts in the other unit confirms with its nearest '
+        'whole degree', () {
+      // The heater counts in Celsius; the screen shows Fahrenheit.
+      HeaterView view(double target) => HeaterView(
+        state: sampleState(RunPhase.running, target: target),
+        capabilities: HcalorySession.heaterCapabilities,
+        unit: TemperatureUnit.fahrenheit,
+        heaterUnit: TemperatureUnit.celsius,
+      );
+      // 71 °F is 21.7 °C, which the heater takes as 22.
+      expect(view(21).commandFor(71), const SetTargetTemperature(22));
+      expect(view(22).confirms(71), isTrue);
+      expect(view(21).confirms(71), isFalse);
+      // From 72 °F (22 °C) one shown degree down would round back to 22:
+      // the step is one of the heater's own degrees, to 70 °F.
+      expect(view(22).stepFrom(72, -1), 70);
+      expect(view(22).stepFrom(72, 1), 73);
+      // From a value the heater does not have, a step is one shown degree.
+      expect(view(22).stepFrom(75, -1), 74);
+      // The range in Fahrenheit is the heater's 0 to 40 °C.
+      expect(view(22).setpointRange, (min: 32, max: 104));
+    });
+
+    test('a value on its way is shown in place of the heater\'s own, and '
+        'said to be unconfirmed', () {
+      final view = HeaterView(
+        state: heatingTo21,
+        capabilities: FakeHeater.defaultCapabilities,
+        unit: TemperatureUnit.celsius,
+        pending: 25,
+      );
+      expect(view.heaterSetpoint, 21);
+      expect(view.pending, 25);
+      expect(view.setpoint, 25);
+      expect(view.setpointSpoken, 'Set to 25 °C, not confirmed yet');
+      expect(view.tape.value, 25);
+      expect(view.scaleValueSpoken(), '25 °C');
+      expect(view.scaleValueSpoken(1), '26 °C');
+      expect(view.scaleValueSpoken(-1), '24 °C');
+      // The sentence goes on saying what the heater is doing.
+      expect(view.sentence, contains('Heating the cabin to 21 °C'));
+      // And nothing is pending where nothing can be set.
+      final locked = HeaterView(
+        state: sampleState(RunPhase.coolingDown),
+        capabilities: FakeHeater.defaultCapabilities,
+        unit: TemperatureUnit.celsius,
+        pending: 25,
+      );
+      expect(locked.pending, isNull);
+      expect(locked.setpoint, 21);
+    });
+  });
+
+  group('a heater that is not connected, on its card', () {
+    HeaterView card({
+      HeaterLink link = HeaterLink.lost,
+      LinkProblem? problem,
+      bool pinNeeded = false,
+      bool held = false,
+    }) => HeaterView(
+      state: sampleState(RunPhase.running),
+      capabilities: FakeHeater.defaultCapabilities,
+      unit: TemperatureUnit.celsius,
+      link: link,
+      problem: problem,
+      pinNeeded: pinNeeded,
+      held: held,
+    );
+
+    test('says why in a few plain words', () {
+      expect(card(link: HeaterLink.connecting).summary, 'Connecting');
+      expect(card(problem: LinkProblem.notFound).summary, 'Out of reach');
+      expect(card(problem: LinkProblem.lost).summary, 'Connection lost');
+      expect(card(problem: LinkProblem.connectFailed).summary, 'Can’t connect');
+      expect(
+        card(problem: LinkProblem.bluetoothOff).summary,
+        'Bluetooth is off',
+      );
+      expect(
+        card(problem: LinkProblem.bluetoothDenied).summary,
+        'Bluetooth not allowed',
+      );
+      expect(
+        card(problem: LinkProblem.bluetoothUnavailable).summary,
+        'No Bluetooth',
+      );
+      expect(card(problem: LinkProblem.notAHeater).summary, 'Not recognised');
+      expect(
+        card(problem: LinkProblem.pinRefused, pinNeeded: true).summary,
+        'PIN needed',
+      );
+      expect(
+        card(problem: LinkProblem.noAnswer, pinNeeded: true).summary,
+        'PIN needed',
+      );
+      expect(card(held: true).summary, 'Open to connect');
+      expect(card().summary, 'Not connected');
+    });
+
+    test('shows no reading, whatever the session still holds', () {
+      for (final problem in LinkProblem.values) {
+        final view = card(problem: problem);
+        expect(view.cabin, isNull, reason: problem.name);
+        expect(view.look, HeaterLook.off, reason: problem.name);
+      }
+    });
+
+    test('on its own screen, a PIN that was not taken points to Settings', () {
+      expect(
+        card(problem: LinkProblem.pinRefused, pinNeeded: true).sentence,
+        contains('refused the PIN'),
+      );
+      final notLetIn = card(problem: LinkProblem.noAnswer, pinNeeded: true);
+      expect(notLetIn.sentence, contains('did not let the app in'));
+      expect(notLetIn.sentence, contains('in Settings, under PIN'));
     });
   });
 }

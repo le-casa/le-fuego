@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/tokens.dart';
@@ -18,6 +19,7 @@ class TapeScale extends StatelessWidget {
     required this.spec,
     required this.tokens,
     required this.markerY,
+    this.following = false,
   });
 
   final TapeSpec spec;
@@ -25,6 +27,10 @@ class TapeScale extends StatelessWidget {
 
   /// Where the marker's centre is, in logical pixels from the top.
   final double markerY;
+
+  /// Whether the tape is under a finger. It then sits exactly where
+  /// [spec] puts it, with no slide of its own.
+  final bool following;
 
   /// The width of the strip: 22 px of ticks, a gap, then the numbers.
   static const double width = 50;
@@ -37,7 +43,7 @@ class TapeScale extends StatelessWidget {
     return TweenAnimationBuilder<double>(
       key: scaleKey,
       tween: Tween<double>(end: spec.value),
-      duration: const Duration(milliseconds: 300),
+      duration: following ? Duration.zero : const Duration(milliseconds: 300),
       curve: Curves.ease,
       builder: (context, value, _) {
         return TweenAnimationBuilder<double>(
@@ -60,6 +66,123 @@ class TapeScale extends StatelessWidget {
           },
         );
       },
+    );
+  }
+}
+
+/// The touch area over the scale: drag it up or down and the setpoint
+/// follows the finger.
+///
+/// The tape moves with the finger, so dragging down brings higher values
+/// to the marker. Only a vertical drag is taken, and it is taken from the
+/// moment the finger comes down, so the tape never lags behind it. If the
+/// system takes the touch away for a gesture of its own (the phone's edge
+/// swipe, a call coming in), [onCancel] is called and nothing comes of the
+/// drag.
+///
+/// A screen reader gets the scale as one adjustable value, with increase
+/// and decrease.
+class TapeDrag extends StatefulWidget {
+  const TapeDrag({
+    super.key,
+    required this.pitch,
+    required this.enabled,
+    required this.label,
+    required this.value,
+    required this.increasedValue,
+    required this.decreasedValue,
+    required this.onStart,
+    required this.onDrag,
+    required this.onEnd,
+    required this.onCancel,
+    required this.onStep,
+  });
+
+  /// The width of the touch area. The scale itself is narrower; the rest
+  /// is room for a thumb.
+  static const double width = 56;
+
+  /// The distance between two neighbouring values, in logical pixels.
+  final double pitch;
+
+  /// Whether the setpoint can be changed now. When it cannot, the area
+  /// takes no touch and offers a screen reader nothing to do.
+  final bool enabled;
+
+  /// What the scale sets and what it stands at, for a screen reader, and
+  /// what it would stand at one step up and one step down.
+  final String label;
+  final String value;
+  final String increasedValue;
+  final String decreasedValue;
+
+  final VoidCallback onStart;
+
+  /// Called with how far the finger has just moved the tape, in values:
+  /// positive towards higher ones.
+  final ValueChanged<double> onDrag;
+  final VoidCallback onEnd;
+  final VoidCallback onCancel;
+
+  /// One step up (1) or down (-1), for a screen reader.
+  final ValueChanged<int> onStep;
+
+  @override
+  State<TapeDrag> createState() => _TapeDragState();
+}
+
+class _TapeDragState extends State<TapeDrag> {
+  /// Whether the touch under way was taken away by the system. The drag
+  /// recognizer ends a drag the same way whether the finger lifted or the
+  /// touch was cancelled, so the pointer is watched here to tell.
+  bool _takenAway = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.enabled;
+    return Semantics(
+      container: true,
+      slider: true,
+      enabled: enabled,
+      label: widget.label,
+      value: widget.value,
+      increasedValue: enabled ? widget.increasedValue : null,
+      decreasedValue: enabled ? widget.decreasedValue : null,
+      onIncrease: enabled ? () => widget.onStep(1) : null,
+      onDecrease: enabled ? () => widget.onStep(-1) : null,
+      child: Listener(
+        onPointerDown: (_) => _takenAway = false,
+        onPointerCancel: (_) => _takenAway = true,
+        child: RawGestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          gestures: {
+            if (enabled)
+              VerticalDragGestureRecognizer:
+                  GestureRecognizerFactoryWithHandlers<
+                    VerticalDragGestureRecognizer
+                  >(VerticalDragGestureRecognizer.new, (recognizer) {
+                    recognizer
+                      ..dragStartBehavior = DragStartBehavior.down
+                      ..onStart = (_) {
+                        widget.onStart();
+                      }
+                      ..onUpdate = (details) {
+                        widget.onDrag(details.delta.dy / widget.pitch);
+                      }
+                      ..onEnd = (_) {
+                        if (_takenAway) {
+                          widget.onCancel();
+                        } else {
+                          widget.onEnd();
+                        }
+                      }
+                      ..onCancel = widget.onCancel;
+                  }),
+          },
+          child: const SizedBox.expand(),
+        ),
+      ),
     );
   }
 }

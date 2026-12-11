@@ -13,6 +13,7 @@ import 'dot_matrix.dart';
 import 'heater_icons.dart';
 import 'heater_view.dart';
 import 'run_clock.dart';
+import 'setpoint_control.dart';
 import 'slide_control.dart';
 import 'tape_scale.dart';
 
@@ -95,6 +96,7 @@ class HeaterScreen extends StatefulWidget {
     this.name,
     this.source = HeaterSource.real,
     this.problem,
+    this.pinNeeded,
     this.heaterUnit,
     this.errorMeanings = ErrorMeanings.established,
     this.several = false,
@@ -121,6 +123,10 @@ class HeaterScreen extends StatefulWidget {
 
   /// Why a real heater is not connected, as its session says.
   final ValueListenable<LinkProblem?>? problem;
+
+  /// Whether a real heater's session has stopped trying because the
+  /// heater did not take its PIN.
+  final ValueListenable<bool>? pinNeeded;
 
   /// The unit the heater itself counts its target in, asked each time the
   /// screen is drawn. Null when nothing says.
@@ -172,7 +178,11 @@ class _HeaterScreenState extends State<HeaterScreen> {
   StreamSubscription<HeaterState>? _changes;
   StreamSubscription<HeaterLink>? _links;
   ValueListenable<LinkProblem?>? _problem;
+  ValueListenable<bool>? _pinNeeded;
   Timer? _refresh;
+
+  /// The setpoint while the owner is changing it.
+  late SetpointControl _setpoint;
 
   /// What to say about the last command that did not go through, for a
   /// few seconds.
@@ -193,9 +203,13 @@ class _HeaterScreenState extends State<HeaterScreen> {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.session, widget.session) ||
         !identical(oldWidget.clock, widget.clock) ||
-        !identical(oldWidget.problem, widget.problem)) {
+        !identical(oldWidget.problem, widget.problem) ||
+        !identical(oldWidget.pinNeeded, widget.pinNeeded)) {
       _detach();
       _attach();
+    } else {
+      // A value chosen in one unit means nothing in the other.
+      _setpoint.heaterChanged();
     }
   }
 
@@ -209,18 +223,53 @@ class _HeaterScreenState extends State<HeaterScreen> {
     final session = widget.session;
     _state = session.state;
     _clock = widget.clock ?? RunClock(_state.phase, now: widget.now);
+    _setpoint = SetpointControl(
+      read: _view,
+      send: (command) async {
+        await widget.session.send(command);
+        _showNotice(null);
+      },
+      onChanged: _redraw,
+      onFailed: (command, error) {
+        debugPrint('$command: ${error ?? 'not confirmed in time'}');
+        _showNotice(
+          commandNotice(
+            command,
+            error ?? TimeoutException('The heater did not report it.'),
+          ),
+        );
+      },
+    );
     _changes = session.states.listen((next) {
       _clock.update(next.phase);
       _syncRefresh();
       setState(() => _state = next);
+      _setpoint.heaterChanged();
     });
     _links = session.linkChanges.listen((_) {
       _syncRefresh();
       setState(() => _state = session.state);
+      _setpoint.heaterChanged();
     });
     _problem = widget.problem?..addListener(_redraw);
+    _pinNeeded = widget.pinNeeded?..addListener(_redraw);
     _syncRefresh();
   }
+
+  /// Everything the screen shows, from the heater's last state. [pending]
+  /// is a setpoint the owner chose that the heater has not confirmed yet.
+  HeaterView _view({int? pending}) => HeaterView(
+    state: _state,
+    capabilities: widget.session.capabilities,
+    unit: widget.unit,
+    runTime: _clock.elapsed,
+    link: widget.session.link,
+    problem: widget.problem?.value,
+    pinNeeded: widget.pinNeeded?.value ?? false,
+    heaterUnit: widget.heaterUnit?.call(),
+    errorMeanings: widget.errorMeanings,
+    pending: pending,
+  );
 
   void _detach() {
     _changes?.cancel();
@@ -229,6 +278,9 @@ class _HeaterScreenState extends State<HeaterScreen> {
     _links = null;
     _problem?.removeListener(_redraw);
     _problem = null;
+    _pinNeeded?.removeListener(_redraw);
+    _pinNeeded = null;
+    _setpoint.dispose();
     _refresh?.cancel();
     _refresh = null;
     _noticeTimer?.cancel();
@@ -283,23 +335,9 @@ class _HeaterScreenState extends State<HeaterScreen> {
   Widget build(BuildContext context) {
     final t = LeFuegoTokens.of(MediaQuery.platformBrightnessOf(context));
     final link = widget.session.link;
-    final view = HeaterView(
-      state: _state,
-      capabilities: widget.session.capabilities,
-      unit: widget.unit,
-      runTime: _clock.elapsed,
-      link: link,
-      problem: widget.problem?.value,
-      heaterUnit: widget.heaterUnit?.call(),
-      errorMeanings: widget.errorMeanings,
-    );
+    final view = _view(pending: _setpoint.pending);
     final look = view.look;
     final accent = look.accent(t);
-
-    void step(int delta) {
-      final command = view.step(delta);
-      if (command != null) unawaited(_send(command));
-    }
 
     return SystemBars(
       tokens: t,
@@ -313,13 +351,16 @@ class _HeaterScreenState extends State<HeaterScreen> {
         child: MediaQuery.withNoTextScaling(
           child: SafeArea(
             minimum: const EdgeInsets.only(top: 8, bottom: 12),
+            // 20 px clear on both sides, except that the cabin zone runs
+            // on to 8 px from the right edge: the scale sits in that
+            // margin, and a touch is only felt inside a zone's own box.
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.only(left: 20, right: _edge),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  KeyedSubtree(
-                    key: const ValueKey('zone-header'),
+                  _Inset(
+                    zone: const ValueKey('zone-header'),
                     child: _Header(
                       tokens: t,
                       name:
@@ -332,8 +373,8 @@ class _HeaterScreenState extends State<HeaterScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  KeyedSubtree(
-                    key: const ValueKey('zone-status'),
+                  _Inset(
+                    zone: const ValueKey('zone-status'),
                     child: _Status(
                       tokens: t,
                       accent: accent,
@@ -351,33 +392,34 @@ class _HeaterScreenState extends State<HeaterScreen> {
                       tokens: t,
                       accent: accent,
                       view: view,
-                      onRaise: () => step(1),
-                      onLower: () => step(-1),
+                      setpoint: _setpoint,
                       onLongPressCabin: devGesturesEnabled && widget.devGestures
                           ? widget.onDebugToggleUnit
                           : null,
                     ),
                   ),
                   const SizedBox(height: 12),
-                  KeyedSubtree(
-                    key: const ValueKey('zone-readings'),
+                  _Inset(
+                    zone: const ValueKey('zone-readings'),
                     child: _Readings(tokens: t, view: view),
                   ),
                   const SizedBox(height: 12),
                   // The one control that starts and stops the heater, the
                   // same for a real heater and a made-up one.
-                  SlideControl(
-                    tokens: t,
-                    track: look.track(t),
-                    engaged: view.engaged,
-                    locked: view.controlsLocked,
-                    fault: look == HeaterLook.fault,
-                    fanAvailable: widget.session.capabilities.ventilation,
-                    onStartHeating: () =>
-                        unawaited(_send(const StartHeating())),
-                    onStartFan: () =>
-                        unawaited(_send(const StartVentilation())),
-                    onStop: () => unawaited(_send(const StopHeater())),
+                  _Inset(
+                    child: SlideControl(
+                      tokens: t,
+                      track: look.track(t),
+                      engaged: view.engaged,
+                      locked: view.controlsLocked,
+                      fault: look == HeaterLook.fault,
+                      fanAvailable: widget.session.capabilities.ventilation,
+                      onStartHeating: () =>
+                          unawaited(_send(const StartHeating())),
+                      onStartFan: () =>
+                          unawaited(_send(const StartVentilation())),
+                      onStop: () => unawaited(_send(const StopHeater())),
+                    ),
                   ),
                 ],
               ),
@@ -387,6 +429,26 @@ class _HeaterScreenState extends State<HeaterScreen> {
       ),
     );
   }
+}
+
+/// How near the cabin zone comes to the right edge of the screen, and how
+/// much further in every other zone stops.
+const double _edge = 8;
+const double _gutter = 20 - _edge;
+
+/// A zone that keeps the screen's full 20 px margin on the right.
+class _Inset extends StatelessWidget {
+  const _Inset({this.zone, required this.child});
+
+  /// The key the zone inside is found by, margin not included.
+  final Key? zone;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: _gutter),
+    child: KeyedSubtree(key: zone, child: child),
+  );
 }
 
 /// Plus or back chevron on the left, the heater's name over its connection
@@ -644,22 +706,24 @@ class _CabinZone extends StatelessWidget {
     required this.tokens,
     required this.accent,
     required this.view,
-    required this.onRaise,
-    required this.onLower,
+    required this.setpoint,
     required this.onLongPressCabin,
   });
 
   final LeFuegoTokens tokens;
   final Color accent;
   final HeaterView view;
-  final VoidCallback onRaise;
-  final VoidCallback onLower;
+
+  /// The setpoint while it is being changed: the arrows and the scale
+  /// both work through it.
+  final SetpointControl setpoint;
   final VoidCallback? onLongPressCabin;
 
   // The prototype's zone: 10 px clear on the left, 40 px on the right for
-  // the tape, and 1 px under the content.
+  // the tape, and 1 px under the content. The zone itself runs on into
+  // the screen's margin, where the tape is drawn.
   static const double _padLeft = 10;
-  static const double _padRight = 40;
+  static const double _padRight = 40 + _gutter;
   static const double _padBottom = 1;
 
   /// The cabin column: label, reading and icon row, 8 px apart.
@@ -685,6 +749,7 @@ class _CabinZone extends StatelessWidget {
         final width = constraints.maxWidth;
         final height = constraints.maxHeight - _padBottom;
         final markerY = height / 2 + _clusterDrop / 2;
+        final dragAt = setpoint.dragAt;
         final clusterLeft = width - _padRight - _clusterWidth;
 
         // A three-digit reading is wider than its slot. On the prototype's
@@ -819,32 +884,66 @@ class _CabinZone extends StatelessWidget {
                   key: const ValueKey('setpoint-cluster'),
                   tokens: t,
                   view: view,
-                  onRaise: onRaise,
-                  onLower: onLower,
+                  onStep: setpoint.nudge,
                 ),
               ),
             ),
             Positioned(
-              right: -12,
+              right: 0,
               top: 0,
               width: TapeScale.width,
               height: height,
-              child: ExcludeSemantics(
-                child: TapeScale(spec: view.tape, tokens: t, markerY: markerY),
+              child: IgnorePointer(
+                child: ExcludeSemantics(
+                  child: TapeScale(
+                    spec: dragAt == null ? view.tape : view.tape.at(dragAt),
+                    tokens: t,
+                    markerY: markerY,
+                    following: dragAt != null,
+                  ),
+                ),
               ),
             ),
             Positioned(
-              right: -12,
+              right: 0,
               top: markerY - 2,
               width: 26,
               height: 4,
-              child: AnimatedContainer(
-                key: const ValueKey('setpoint-marker'),
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.ease,
-                decoration: BoxDecoration(
-                  color: accent,
-                  borderRadius: BorderRadius.circular(2),
+              child: IgnorePointer(
+                child: AnimatedContainer(
+                  key: const ValueKey('setpoint-marker'),
+                  duration: const Duration(milliseconds: 300),
+                  curve: Curves.ease,
+                  decoration: BoxDecoration(
+                    color: accent,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+            ),
+            // The touch area over the scale, from the arrows' edge to the
+            // zone's: drag up or down and the setpoint follows the finger.
+            // Read out after the arrows and the set value.
+            Positioned(
+              right: 0,
+              top: 0,
+              width: TapeDrag.width,
+              height: height,
+              child: Semantics(
+                sortKey: const OrdinalSortKey(2),
+                child: TapeDrag(
+                  key: const ValueKey('setpoint-scale'),
+                  pitch: view.tape.pitch,
+                  enabled: view.canStep,
+                  label: view.scaleSpoken,
+                  value: view.scaleValueSpoken(),
+                  increasedValue: view.scaleValueSpoken(1),
+                  decreasedValue: view.scaleValueSpoken(-1),
+                  onStart: setpoint.dragStart,
+                  onDrag: setpoint.dragBy,
+                  onEnd: setpoint.dragEnd,
+                  onCancel: setpoint.dragCancel,
+                  onStep: setpoint.nudge,
                 ),
               ),
             ),
@@ -861,27 +960,31 @@ class _SetpointCluster extends StatelessWidget {
     super.key,
     required this.tokens,
     required this.view,
-    required this.onRaise,
-    required this.onLower,
+    required this.onStep,
   });
 
   final LeFuegoTokens tokens;
   final HeaterView view;
-  final VoidCallback onRaise;
-  final VoidCallback onLower;
+
+  /// One step up (1) or down (-1).
+  final ValueChanged<int> onStep;
 
   @override
   Widget build(BuildContext context) {
     final t = tokens;
     final kind = view.setpointKind;
     final enabled = view.canStep;
+    // A value on its way to the heater is drawn in the quieter colour,
+    // with a word under it in a slot that is always there, so nothing
+    // moves when it comes and goes.
+    final pending = view.pending != null;
     return Column(
       children: [
         _StepButton(
           up: true,
           label: 'Raise',
           tokens: t,
-          onPressed: enabled ? onRaise : null,
+          onStep: enabled ? () => onStep(1) : null,
         ),
         const SizedBox(height: 8),
         SizedBox(
@@ -914,48 +1017,133 @@ class _SetpointCluster extends StatelessWidget {
                 value: view.setpoint,
                 degree: kind == SetpointKind.temperature,
               ),
-              color: t.ink,
+              color: pending ? t.muted : t.ink,
             ),
           ),
         ),
-        const SizedBox(height: 4 + 16 + 8),
+        const SizedBox(height: 4),
+        SizedBox(
+          height: 16,
+          child: pending
+              ? ExcludeSemantics(
+                  child: Text(
+                    'SETTING',
+                    key: const ValueKey('setpoint-pending'),
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    style: LeFuegoText.mono(
+                      size: 11,
+                      lineHeight: 16,
+                      color: t.muted,
+                      tracking: 0.08,
+                    ),
+                  ),
+                )
+              : null,
+        ),
+        const SizedBox(height: 8),
         _StepButton(
           up: false,
           label: 'Lower',
           tokens: t,
-          onPressed: enabled ? onLower : null,
+          onStep: enabled ? () => onStep(-1) : null,
         ),
       ],
     );
   }
 }
 
-class _StepButton extends StatelessWidget {
+/// One of the two arrows. A tap is one step, at the moment the finger
+/// comes down. Held, it repeats: after a pause, slowly at first and then
+/// faster, until the finger lifts.
+class _StepButton extends StatefulWidget {
   const _StepButton({
     required this.up,
     required this.label,
     required this.tokens,
-    required this.onPressed,
+    required this.onStep,
   });
 
   final bool up;
   final String label;
   final LeFuegoTokens tokens;
-  final VoidCallback? onPressed;
+
+  /// One step. Null while the setpoint cannot be changed: the arrow is
+  /// grey and does nothing.
+  final VoidCallback? onStep;
+
+  /// How long an arrow is held before it starts repeating: longer than a
+  /// tap, so a tap is never two steps.
+  static const Duration holdFor = Duration(milliseconds: 450);
+
+  /// The first repeats, slow enough to stop on a number.
+  static const Duration slow = Duration(milliseconds: 160);
+  static const int slowSteps = 8;
+
+  /// After those, fast enough to cross the whole range in a few seconds.
+  static const Duration fast = Duration(milliseconds: 70);
+
+  @override
+  State<_StepButton> createState() => _StepButtonState();
+}
+
+class _StepButtonState extends State<_StepButton> {
+  Timer? _repeat;
+  int _repeats = 0;
+
+  @override
+  void didUpdateWidget(_StepButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onStep == null) _stop();
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
+  void _down(PointerDownEvent event) {
+    final onStep = widget.onStep;
+    if (onStep == null) return;
+    _stop();
+    onStep();
+    _repeats = 0;
+    _repeat = Timer(_StepButton.holdFor, _again);
+  }
+
+  void _again() {
+    final onStep = widget.onStep;
+    if (onStep == null || !mounted) return _stop();
+    onStep();
+    _repeats++;
+    _repeat = Timer(
+      _repeats < _StepButton.slowSteps ? _StepButton.slow : _StepButton.fast,
+      _again,
+    );
+  }
+
+  void _stop() {
+    _repeat?.cancel();
+    _repeat = null;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final onPressed = this.onPressed;
+    final onStep = widget.onStep;
+    final tokens = widget.tokens;
     return Semantics(
       container: true,
       button: true,
-      enabled: onPressed != null,
-      label: label,
-      onTap: onPressed,
-      child: GestureDetector(
+      enabled: onStep != null,
+      label: widget.label,
+      onTap: onStep,
+      child: Listener(
         behavior: HitTestBehavior.opaque,
-        onTap: onPressed,
-        excludeFromSemantics: true,
+        onPointerDown: _down,
+        onPointerUp: (_) => _stop(),
+        onPointerCancel: (_) => _stop(),
         child: SizedBox(
           width: 72,
           height: 72,
@@ -966,13 +1154,13 @@ class _StepButton extends StatelessWidget {
                 top: 28,
                 child: TweenAnimationBuilder<Color?>(
                   tween: ColorTween(
-                    end: onPressed == null ? tokens.ghost : tokens.ink,
+                    end: onStep == null ? tokens.ghost : tokens.ink,
                   ),
                   duration: const Duration(milliseconds: 300),
                   curve: Curves.ease,
                   builder: (context, color, _) => CustomPaint(
                     size: DotTrianglePainter.box,
-                    painter: DotTrianglePainter(up: up, color: color!),
+                    painter: DotTrianglePainter(up: widget.up, color: color!),
                   ),
                 ),
               ),

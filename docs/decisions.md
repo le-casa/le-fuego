@@ -22,6 +22,10 @@ decision was made.
   nearby". A debug build, or one made with
   `--dart-define=LEFUEGO_DEV=true`, also finds two simulated heaters, and
   each is labelled "Simulated heater" wherever it is shown (2026-12-09).
+  The two take the two ways in, so both can be tried with no hardware
+  (2026-12-10): the first takes the usual PIN and is added after a moment
+  of "Connecting"; the second turns it down, so the PIN screen follows,
+  where any four digits will do.
 - **A reading is current or it is not shown:** while a real heater is not
   connected its screen shows dashes, not the last reading, and says the
   heater carries on as it was (2026-12-09).
@@ -71,19 +75,78 @@ decision was made.
   heater's own service was advertised. A matching name alone scores 30
   and is not listed: the driver needs that service. The name shown is the
   advertised one.
-- **Adding:** a found heater asks for its PIN, with a line saying the
-  factory PIN is 0000. The app connects and signs in, and saves the
-  heater only when the heater accepts the PIN. A refusal says so, clears
-  the digits and saves nothing. The connection that checked the PIN is
-  the one the heater's screen then uses.
-- **When a heater is connected:** while its own screen is open, or a
-  screen opened from it, and the app is in the foreground. The connection
-  is let go when the app goes to the background and in the list of all
-  heaters. The app switcher or a system sheet is not the background.
+- **The PIN to try first** (2026-12-10) is a fact about the protocol
+  family, so it comes from the library (`HcalorySession.defaultPin`,
+  `0000`), not from the app. The library says how far it goes: it is the
+  PIN the one captured heater takes, not a promise about every heater.
+- **Adding** (2026-12-10): a tap on a found heater connects with the PIN
+  to try first straight away, on a plain "Connecting" screen with nothing
+  on it but Back, and the heater is saved when it takes that PIN. The PIN
+  screen comes only when the heater does not take it, or when the library
+  has no PIN to try for the family; it then says that the usual PIN was
+  not taken. Anything else that goes wrong (out of reach, Bluetooth off)
+  is said on the "Connecting" screen with a "Try again" button, and no
+  PIN is asked for. Nothing is saved until the heater has accepted a PIN,
+  and the connection that checked it is the one the heater's screen then
+  uses. Before this the PIN was always asked for, with a line saying the
+  factory PIN is 0000 (2026-12-09).
+- **A PIN that is not taken is tried three times, then no more**
+  (2026-12-10): once, and twice more, 4 seconds apart, staying
+  "Connecting" in between. Four seconds gives the heater time to be
+  heard again after the link is let go, and three tries are over in about
+  ten seconds when the heater answers. After the third the app
+  stops, says why and asks for the PIN: on a heater's own screen the PIN
+  screen comes up by itself, once; in the list the card says "PIN needed"
+  and leads to the PIN screen. Nothing more is tried until a PIN is typed
+  or changed in Settings: not after 30 seconds, not when the app comes
+  back to the foreground. Leaving the PIN screen does not bring it
+  straight back; the heater's screen then says why, and points to
+  Settings. A PIN the owner types gets one try, since the owner is there
+  to decide, and is kept only when the heater takes it.
+- **What counts as "not taken"** (2026-12-10). The library can tell three
+  things apart. The heater answered the PIN with "accepted": seen in
+  captures, and whatever goes wrong after that is a lost link, not the
+  PIN. The heater answered with something else: a refusal, known from a
+  credited source only, never captured. Or the link ended, or stayed
+  silent, before either answer and before any reading: this could be a
+  wrong PIN the heater ignores or a heater at the edge of reach, and
+  nothing tells which. The app takes the careful reading and counts that
+  third case as a PIN that was not taken, so a heater is never worked on
+  with PINs; the PIN screen then says it may be the PIN or the distance.
+  A heater that is simply not heard, or cannot be connected, never counts
+  and is looked for with the usual waits.
+- **Connections belong to the app, not to a screen** (2026-12-10). Every
+  saved real heater is connected, or being looked for, while the app is
+  in the foreground, whichever screen is on show. So the list of all
+  heaters is live, a real heater's card like a simulated one's, and
+  going from a heater's screen to the list and back keeps the same link.
+  All links are let go when the app goes to the background and opened
+  again when it comes back. The app switcher or a system sheet is not the
+  background. Before this a heater was connected only while its own
+  screen was open (2026-12-09).
+- **How many at once** (2026-12-10): four. The plugin keeps each device
+  apart and sets no limit of its own. The phones do: Android has long
+  allowed seven Bluetooth LE connections in all, across every app and the
+  phone's own accessories, newer versions at least eight, and the
+  Bluetooth chip may allow fewer; iOS publishes no number and says to
+  expect a refused connection. Four leaves room for the rest. With more
+  than four real heaters saved, the heater whose screen is open comes
+  first and then the others in the order they were saved; a card past the
+  fourth says "Open to connect", and opening it connects it in place of
+  the last of the others. If the phone refuses a connection all the same,
+  the card says "Can’t connect" and the app tries again with the usual
+  waits. Connections are opened one at a time with the scan stopped, and
+  the time the phone spends connecting one heater is not counted against
+  another it is still listening for.
 - **Reconnecting:** by itself, after 2, 4, 8, 16 and then every 30
   seconds, starting over once a link came up and at once when the app
-  comes back to the foreground. A refused PIN is not tried again until it
-  is changed or the app comes back to the foreground.
+  comes back to the foreground. That is for a link that is lost or a
+  heater that is not found; a PIN that is not taken has its own rule
+  above.
+- **A heater's card when it is not connected** (2026-12-10) keeps the
+  heater's name, shows no reading, and says why in a few words:
+  "Connecting", "Out of reach", "Connection lost", "Can’t connect",
+  "Bluetooth is off", "Bluetooth not allowed", "PIN needed".
 - **Before connecting the app listens for the heater.** iOS can only
   connect a device a scan has heard since the app started, and hearing it
   says it is in reach. A heater that another phone or the maker's app is
@@ -115,12 +178,34 @@ defaults.
   is off, after a fault, while it cools down (it is already stopping) or
   while it is not connected; out of reach, the heater's own controller is
   the way to stop it, and the screen says so.
-- **Nothing is offered that the heater would turn down.** The arrows are
-  grey unless the heater reports being in the mode their value belongs
-  to, the value is known and the driver gives a range. So the fan level
-  cannot be changed on an Hcalory heater, a target only in temperature
-  mode and a level only in level mode. The control switch in Settings is
-  locked the same way.
+- **Nothing is offered that the heater would turn down.** The arrows and
+  the scale are inert unless the heater reports being in the mode their
+  value belongs to, the value is known and the driver gives a range. So
+  the fan level cannot be changed on an Hcalory heater, a target only in
+  temperature mode and a level only in level mode. The control switch in
+  Settings is locked the same way.
+- **A setpoint is sent as a value, once per finished gesture**
+  (2026-12-10). The heater's target and level commands carry the value
+  itself, not a step, so the app does not wait for one step to be
+  confirmed before the next. The arrows and the scale change the number
+  on the screen at once; one command goes out with the final value: 0.6
+  seconds after the last tap or the last repeat of a held arrow, or when
+  the finger lifts from the scale. The 0.6 seconds are longer than the
+  gap between two unhurried taps, so a run of taps is one command, and
+  short enough that the heater answers within about a second. The rules
+  above stand: the command is sent only because of a gesture, never again
+  by itself, and not at all if the setpoint can no longer be changed by
+  the time it would go out (link lost, heater cooling down or in another
+  mode). A touch that changes nothing sends nothing.
+- **Until the heater reports the new value it is "not confirmed"**
+  (2026-12-10): shown in place of the heater's own, in the quieter
+  colour, with the word "Setting" under it. A status frame that still
+  carries the old value changes nothing. If the heater has not reported
+  the value 5 seconds after the command went out, the screen goes back
+  to the heater's value and says "Not confirmed". Five seconds because
+  the library's notes have a target answered in 0.1 to 0.2 seconds and a
+  level in 0.3 to 0.5, with a status frame every 1 to 2 seconds and now
+  and then one missed, leaving 4 seconds between two.
 - **A packet that does not fit the link is not handed to the phone,**
   which might cut it short.
 
@@ -178,6 +263,28 @@ defaults.
   on the right edge that slides under a fixed marker and fades at both
   ends. A number fades with its tick but is left out near either end,
   so none is ever drawn half-faded or cut by the edge.
+- **Arrows** (2026-12-10): a tap is one step, at the moment the finger
+  comes down. Held, an arrow repeats: after 0.45 seconds, slowly for
+  eight steps (0.16 seconds apart) and then one every 0.07 seconds, which
+  crosses the whole range in a few seconds.
+- **Dragging the scale** (2026-12-10): the scale can be dragged up and
+  down, and the tape moves with the finger, so dragging down brings
+  higher values to the marker. The number snaps to whole units of what
+  the screen shows (a degree Fahrenheit when the screen is in
+  Fahrenheit, a level in level control) and stops at the ends of the
+  range the heater's capabilities give, which is narrower than the tape
+  that is drawn. The touch area is 56 px wide over the whole height of
+  the zone, from the arrows' edge to 8 px from the edge of the screen;
+  the cabin zone runs 12 px on into the screen's margin for it, and
+  nothing that is drawn moved. Only a vertical drag is taken. Nothing
+  else on the screen scrolls or takes a vertical drag. iOS has no system
+  gesture on the right edge; Android's back swipe from the right edge is
+  a sideways swipe, which the scale does not take, and if the system
+  takes a touch away part-way, the number goes back and nothing is sent.
+  A screen reader gets the scale as one adjustable value with increase
+  and decrease, which work like the arrows.
+- **Pending without movement:** the word "Setting" appears in a 16 px
+  slot under the value that was already there as a spacer.
 - **Run time:** hours and minutes, counted by the app. The first minute
   counts in seconds, as `42 s`, so the clock is seen to start
   (2026-12-09). A real heater found already running shows `--`: nobody
@@ -187,14 +294,16 @@ defaults.
   decides what is shown. A step is one degree of the app's unit, unless
   the heater counts in the other unit and that step would round back to
   the number it already has: then it is one of the heater's own degrees,
-  so an arrow always does something.
+  so an arrow always does something. A value chosen between two of the
+  heater's own degrees is confirmed by the nearest one, and the screen
+  then shows what the heater has (2026-12-10).
 - **Fan only:** the setpoint is a fan level, 1 to 10, whatever the
   heating mode. Seen on an Hcalory heater (2026-12-08); other makes
   unchecked.
 - **Not connected:** dashes for the reading and the setpoint, grey
-  arrows, slider locked. The same while connecting. The
+  arrows, an inert scale, slider locked. The same while connecting. The
   sentence says why when the app knows: Bluetooth off or not allowed, the
-  PIN refused, or the heater out of reach.
+  PIN refused or not answered, or the heater out of reach.
 - **Cooling down:** the slider is locked and the arrows are grey until
   the heater has finished, as in the maker's app.
 - **Colours:** a wash behind the whole screen per state (amber heating,
@@ -211,22 +320,35 @@ defaults.
   `https://github.com/le-casa/aio_cdh_dart/issues/new`. That target is a
   proposal: it needs a GitHub account, and a form or an email address may
   suit heater owners better.
-- Nothing in the app has talked to a heater yet. `plugin_radio.dart` has
-  never run against hardware, and the library's driver has not either.
-  The first connection is the owner's to make.
-- Whether the list of all heaters should connect to every real heater so
-  each card shows a reading. For now a real heater's card says "Not
-  connected" until it is opened: one connection at a time, and a heater
-  takes only one phone.
+- The owner has used the app on one real Hcalory heater (2026-12-10).
+  What came after that is tested with fakes only and has not met a
+  heater: trying the usual PIN first, the limit on PIN tries, several
+  connections at once, and a setpoint sent as one value after a run of
+  taps or a drag.
+- Holding a connection to every saved heater keeps the maker's app and
+  any other phone out of all of them while Le'Fuego is in front: a
+  heater takes only one phone. Whether that is what an owner of several
+  heaters wants is not known.
+- The limit of four connections at once is a guess at what leaves a
+  phone room. It has not been tried on either test phone with more than
+  one heater.
+- A heater that is switched off or out of reach shows "Connecting" on
+  its card for ten seconds of each try and "Out of reach" in between.
+  Whether the card should settle on one of the two.
+- The sign-in tries are counted from when the app starts. A heater with
+  a wrong saved PIN is tried three times each time the app is started
+  afresh.
+- The word for a value on its way, "Setting", and the times of a held
+  arrow, are proposals.
 - The words on the neutral engaged handle. It reads "Switch off" in
   standby, in an unknown state and while priming; "Stop heating" would be
   wrong where nothing is burning. A proposal.
 - Priming is treated like an unknown state on the slider. No heater the
   app talks to reports it yet.
 - What a heater does with a wrong PIN. The library reads a refusal from
-  its reply, which has not been captured; a heater that just drops the
-  link shows as "Not let in", and a saved heater in that state is tried
-  again with the same PIN every 30 seconds while its screen is open.
+  its reply, which has not been captured. Until it is, a heater that
+  drops the link or says nothing before its first reading counts as a
+  PIN that was not taken; see Bluetooth above.
 - Whether the app should set the heater's own unit to match the app's.
   It does not: the buttons exist in the library's notes but have no
   command yet.

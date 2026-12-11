@@ -14,6 +14,11 @@ import 'heater_driver.dart';
 /// a growing wait. The screens hold this object and see one heater whose
 /// [link] comes and goes.
 ///
+/// A link that is lost, or a heater that is not found, is tried again for
+/// as long as the session is wanted. A PIN the heater does not take is
+/// not: it is tried [signInTries] times in all, [signInWait] apart, and
+/// then the session stops and [pinNeeded] says so, until [tryPin].
+///
 /// It sends nothing by itself. Connecting writes only what the library's
 /// session writes to open and hold the link. A command goes out only from
 /// [send], once, and is never sent again here: not after a failure, not
@@ -25,7 +30,18 @@ class RealHeaterSession implements HeaterSession {
     required this._connect,
     required this._open,
     this.backoff = defaultBackoff,
-  });
+    this.signInTries = defaultSignInTries,
+    this.signInWait = defaultSignInWait,
+  }) : assert(signInTries >= 1);
+
+  /// How often one PIN is tried before the owner is asked: once, and twice
+  /// more.
+  static const int defaultSignInTries = 3;
+
+  /// The wait between two tries of the same PIN: a few seconds, so the
+  /// heater has time to be heard again after the link was let go, and
+  /// three tries are still over in well under a minute.
+  static const Duration defaultSignInWait = Duration(seconds: 4);
 
   /// The waits between tries, the last one repeating: 2, 4, 8, 16 and then
   /// 30 seconds. A link that came up starts the list again.
@@ -44,6 +60,14 @@ class RealHeaterSession implements HeaterSession {
   final HeaterCapabilities capabilities;
 
   final List<Duration> backoff;
+
+  /// How many times a PIN the heater does not take is tried before the
+  /// session stops and waits for another, see [pinNeeded].
+  final int signInTries;
+
+  /// The wait between two of those tries.
+  final Duration signInWait;
+
   final ConnectAttempt Function() _connect;
   final OpenedSession Function(ByteTransport transport) _open;
 
@@ -54,8 +78,28 @@ class RealHeaterSession implements HeaterSession {
 
   /// Why the heater is not connected, or null while it is, while a try is
   /// under way, or when the session is simply not wanted.
+  ///
+  /// It is [LinkProblem.pinRefused] or [LinkProblem.noAnswer] only once
+  /// the session has stopped trying that PIN. Between the tries of one PIN
+  /// the session stays [HeaterLink.connecting] and this stays null.
   ValueListenable<LinkProblem?> get problem => _problem;
   final ValueNotifier<LinkProblem?> _problem = ValueNotifier(null);
+
+  /// Whether the session has stopped trying because the heater did not
+  /// take the PIN. Nothing more is tried, wanted or not, until [tryPin]:
+  /// the same PIN would only be turned down again.
+  ValueListenable<bool> get pinNeeded => _pinNeeded;
+  final ValueNotifier<bool> _pinNeeded = ValueNotifier(false);
+
+  /// What [problem] was when the session stopped trying.
+  LinkProblem? _stoppedAt;
+
+  /// How many tries in a row ended with the PIN not taken.
+  int _signInFailures = 0;
+
+  /// Whether the PIN under way gets one try only: one the owner has just
+  /// typed and is waiting on.
+  bool _once = false;
 
   HeaterState _state = const HeaterState(phase: RunPhase.unknown);
   HeaterLink _link = HeaterLink.lost;
@@ -95,26 +139,39 @@ class RealHeaterSession implements HeaterSession {
 
   /// Says whether the heater should be connected. Wanted, it connects now
   /// and keeps trying; not wanted, it lets go of the connection and stops
-  /// trying. The app wants a heater while its screen is open and the app
-  /// is in the foreground.
+  /// trying. The app wants its heaters while it is in the foreground.
+  ///
+  /// A session that is waiting for a PIN ([pinNeeded]) does not connect
+  /// when it is wanted again: it says why and goes on waiting.
   void want(bool wanted) {
     if (_closed || wanted == _wanted) return;
     _wanted = wanted;
-    if (wanted) {
-      _failures = 0;
-      _begin();
-    } else {
+    if (!wanted) {
       _letGo();
       _problem.value = null;
       _setLink(HeaterLink.lost);
+    } else if (_pinNeeded.value) {
+      _problem.value = _stoppedAt;
+    } else {
+      _failures = 0;
+      _begin();
     }
   }
 
-  /// Tries again now, with the waits back at the start: for when the app
-  /// comes back to the foreground, or the PIN has been changed. A link
-  /// that is up is let go and opened again.
-  void reconnect() {
-    if (_closed || !_wanted) return;
+  /// Starts over with the PIN as it is now: for when it has been changed,
+  /// or typed again. A link that is up is let go and opened again, and a
+  /// session that had stopped trying tries again.
+  ///
+  /// With [once], the PIN gets a single try and the session waits for
+  /// another PIN if anything at all goes wrong: for a PIN the owner has
+  /// just typed and is watching. Otherwise it gets [signInTries].
+  void tryPin({bool once = false}) {
+    if (_closed) return;
+    _once = once;
+    _signInFailures = 0;
+    _stoppedAt = null;
+    _pinNeeded.value = false;
+    if (!_wanted) return;
     _letGo();
     _failures = 0;
     _begin();
@@ -139,6 +196,7 @@ class RealHeaterSession implements HeaterSession {
     _wanted = false;
     _letGo();
     _problem.dispose();
+    _pinNeeded.dispose();
     await Future.wait<void>([_states.close(), _links.close()]);
   }
 
@@ -179,7 +237,8 @@ class RealHeaterSession implements HeaterSession {
       // not four digits, for one. Nothing was written.
       debugPrint('session: could not open: $e');
       _letGo();
-      _failed(LinkProblem.pinRefused);
+      // There is nothing to try again: this PIN cannot be sent at all.
+      _stop(LinkProblem.pinRefused);
       return;
     }
     final inner = _inner = opened.session;
@@ -195,6 +254,8 @@ class RealHeaterSession implements HeaterSession {
           break;
         case HeaterLink.connected:
           _failures = 0;
+          _signInFailures = 0;
+          _once = false;
           if (inner.state != _state) {
             _state = inner.state;
             _states.add(_state);
@@ -216,18 +277,43 @@ class RealHeaterSession implements HeaterSession {
 
   /// A try ended without a link, or the link went away.
   void _failed(LinkProblem problem) {
+    if (!_wanted) {
+      _problem.value = problem;
+      _setLink(HeaterLink.lost);
+      return;
+    }
+    // A PIN the owner typed gets one try, whatever went wrong with it.
+    if (_once) return _stop(problem);
+    if (problem.aboutThePin) {
+      // The PIN was not taken. It is tried a few times, a few seconds
+      // apart, and then no more: the same PIN would be turned down the
+      // same way, and a heater must not be worked on with PINs. Between
+      // the tries the session stays "connecting".
+      _signInFailures++;
+      if (_signInFailures >= signInTries) return _stop(problem);
+      _retry = Timer(signInWait, _again);
+      return;
+    }
     _problem.value = problem;
     _setLink(HeaterLink.lost);
-    // A refused PIN is not tried again: the same PIN would be refused the
-    // same way. Changing it in Settings starts over.
-    if (!_wanted || problem == LinkProblem.pinRefused) return;
     final wait =
         backoff[_failures < backoff.length ? _failures : backoff.length - 1];
     _failures++;
-    _retry = Timer(wait, () {
-      _retry = null;
-      if (_wanted && !_closed) _begin();
-    });
+    _retry = Timer(wait, _again);
+  }
+
+  void _again() {
+    _retry = null;
+    if (_wanted && !_closed) _begin();
+  }
+
+  /// Stops trying until another PIN is given, and says why.
+  void _stop(LinkProblem problem) {
+    _once = false;
+    _stoppedAt = problem;
+    _problem.value = problem;
+    _setLink(HeaterLink.lost);
+    _pinNeeded.value = true;
   }
 
   /// Drops whatever is open or under way. Nothing is written to the heater

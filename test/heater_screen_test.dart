@@ -307,12 +307,23 @@ void main() {
     });
   });
 
+  // What the arrows and the scale do in full is in setpoint_test.dart.
   group('setpoint arrows', () {
+    /// Lets the command go out after the last tap.
+    Future<void> sent(WidgetTester tester) =>
+        tester.pump(const Duration(milliseconds: 650));
+
+    /// Lets everything a tap started run out: the stub never reports the
+    /// new value, so the screen goes back and says so for a few seconds.
+    Future<void> rest(WidgetTester tester) =>
+        tester.pump(const Duration(seconds: 12));
+
     testWidgets('do nothing while the heater cools down', (tester) async {
       final session = StubSession(sampleState(RunPhase.coolingDown));
       await pumpHeaterScreen(tester, session);
       await tester.tap(semantics('Raise'), warnIfMissed: false);
       await tester.tap(semantics('Lower'), warnIfMissed: false);
+      await sent(tester);
       expect(session.sent, isEmpty);
     });
 
@@ -320,11 +331,16 @@ void main() {
       final session = StubSession(sampleState(RunPhase.off));
       await pumpHeaterScreen(tester, session);
       await tester.tap(semantics('Raise'));
+      await sent(tester);
+      expect(session.sent, const [SetTargetTemperature(22)]);
+      await rest(tester);
       await tester.tap(semantics('Lower'));
+      await sent(tester);
       expect(session.sent, const [
         SetTargetTemperature(22),
         SetTargetTemperature(20),
       ]);
+      await rest(tester);
     });
 
     testWidgets('level mode sends a heating level', (tester) async {
@@ -339,8 +355,12 @@ void main() {
       );
       expect((tapeOf(tester).lo, tapeOf(tester).hi), (1, 10));
       await tester.tap(semantics('Raise'));
+      await sent(tester);
+      await rest(tester);
       await tester.tap(semantics('Lower'));
+      await sent(tester);
       expect(session.sent, const [SetHeatingLevel(7), SetHeatingLevel(5)]);
+      await rest(tester);
     });
 
     testWidgets('fan only sends a fan level and shows a 1 to 10 tape', (
@@ -356,18 +376,28 @@ void main() {
       );
       expect((tapeOf(tester).lo, tapeOf(tester).hi), (1, 10));
       await tester.tap(semantics('Raise'));
+      await sent(tester);
+      await rest(tester);
       await tester.tap(semantics('Lower'));
+      await sent(tester);
       expect(session.sent, const [SetFanLevel(6), SetFanLevel(4)]);
+      await rest(tester);
     });
 
-    testWidgets('the arrows work on the simulated heater', (tester) async {
+    testWidgets('the arrows work on the simulated heater, which confirms '
+        'what it is sent', (tester) async {
       final heater = FakeHeater();
       await pumpHeaterScreen(tester, heater);
       await tester.tap(semantics('Raise'));
       await tester.pump();
+      // Shown at once, sent after the last tap, confirmed by the heater.
+      expect(semantics('Set to 22 °C, not confirmed yet'), findsOneWidget);
+      expect(heater.state.targetTemperature, 21);
+      await sent(tester);
       expect(heater.state.targetTemperature, 22);
       expect(semantics('Set to 22 °C'), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(seconds: 12));
+      expect(sentenceText(tester), isNot(contains('Not confirmed')));
     });
 
     testWidgets('an unknown setpoint shows dashes and greys the arrows', (
@@ -379,7 +409,8 @@ void main() {
         dotsOf(tester, 'setpoint-value'),
         setpointDots(value: null, degree: true),
       );
-      await tester.tap(semantics('Raise'));
+      await tester.tap(semantics('Raise'), warnIfMissed: false);
+      await sent(tester);
       expect(session.sent, isEmpty);
     });
   });
@@ -409,8 +440,10 @@ void main() {
       expect((tape.lo, tape.hi, tape.pitch), (14, 113, 8.0));
 
       await tester.tap(semantics('Raise'));
+      await tester.pump(const Duration(milliseconds: 650));
       final sent = session.sent.single as SetTargetTemperature;
       expect(sent.celsius, closeTo(21.6667, 0.0001));
+      await tester.pump(const Duration(seconds: 12));
     });
 
     testWidgets('a cabin of 100 °F and over uses the three-digit layout', (

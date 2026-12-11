@@ -1,3 +1,4 @@
+import '../bluetooth/heater_driver.dart';
 import '../bluetooth/heater_scanner.dart';
 
 /// One screen on the app's stack. [key] tells two screens apart, so the
@@ -34,14 +35,47 @@ final class NotListedRoute extends AppRoute {
   String get key => 'not-listed';
 }
 
+/// A found heater being connected with the usual PIN, before it is saved.
+/// The PIN keypad follows only if the heater does not take that PIN.
+final class ConnectingRoute extends AppRoute {
+  const ConnectingRoute(this.found);
+
+  final FoundHeater found;
+
+  @override
+  String get key => 'connecting';
+}
+
 /// The PIN keypad: for a heater that was just found and is about to be
-/// added, or for a saved heater whose PIN is being changed.
+/// added, for a saved heater whose PIN is being changed in Settings, or
+/// for a saved heater that did not take its PIN and needs another.
 final class PinRoute extends AppRoute {
-  const PinRoute.add(FoundHeater this.found) : heaterId = null;
-  const PinRoute.change(String this.heaterId) : found = null;
+  /// Adding [found]. [why] is what came of trying the usual PIN first,
+  /// when it was tried.
+  const PinRoute.add(FoundHeater this.found, {this.why})
+    : heaterId = null,
+      signIn = false;
+  const PinRoute.change(String this.heaterId)
+    : found = null,
+      why = null,
+      signIn = false;
+
+  /// The saved heater [heaterId] did not take its PIN; [why] is what the
+  /// heater did.
+  const PinRoute.signIn(String this.heaterId, {this.why})
+    : found = null,
+      signIn = true;
 
   final FoundHeater? found;
   final String? heaterId;
+
+  /// Whether the PIN typed is checked with a saved heater before it is
+  /// kept.
+  final bool signIn;
+
+  /// What came of the PIN that was tried before this screen came up, when
+  /// one was.
+  final LinkProblem? why;
 
   @override
   String get key => 'pin';

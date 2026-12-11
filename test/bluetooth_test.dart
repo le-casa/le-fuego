@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:aio_cdh_dart/aio_cdh_dart.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lefuego/src/bluetooth/bluetooth_access.dart';
@@ -115,7 +116,8 @@ void main() {
         expect(found.name, heaterName);
         expect(found.family, 'hcalory');
         expect(found.simulated, isFalse);
-        expect(found.needsPin, isTrue);
+        // The PIN to try first is the library's for this family.
+        expect(found.defaultPin, HcalorySession.defaultPin);
         expect(found.signal, SignalStrength.strong);
         expect(found.note, 'Recognised. Ready to add.');
 
@@ -403,6 +405,65 @@ void main() {
         // Then the search has its scan back.
         expect(radio.scanning, isTrue);
         expect(radio.scansStarted, 2);
+      });
+    });
+
+    test('with two heaters, the time the phone spends connecting one is '
+        'not counted against the other', () {
+      withRadio((async, radio, bluetooth) {
+        radio.connectGate = Completer<void>();
+        final first = start(bluetooth);
+        final second = <Object>[];
+        bluetooth
+            .connect('test-heater-2', hcalory.gatt)
+            .connection
+            .then(second.add, onError: second.add);
+        async.flushMicrotasks();
+        expect(radio.scansStarted, 1);
+
+        // The first is heard and the phone starts connecting it, slowly.
+        // The scan is stopped meanwhile, so the second cannot be heard.
+        radio.hear(hcaloryAdvert());
+        async.elapse(const Duration(seconds: 25));
+        expect(radio.connects, [heaterId]);
+        expect(radio.scanning, isFalse);
+        // Not listening is not "not found".
+        expect(second, isEmpty);
+
+        radio.connectGate!.complete();
+        radio.connectGate = null;
+        async.flushMicrotasks();
+        expect(first.opened, hasLength(1));
+        expect(radio.scanning, isTrue);
+        // The 25 seconds were not listening time: it still has its ten.
+        async.elapse(const Duration(seconds: 9));
+        expect(second, isEmpty);
+        radio.hear(hcaloryAdvert(id: 'test-heater-2'));
+        async.flushMicrotasks();
+        expect(radio.connects, [heaterId, 'test-heater-2']);
+        expect(second.single, isA<HeaterConnection>());
+        // Two connections are open at once.
+        expect(radio.links.where((link) => !link.closed), hasLength(2));
+      });
+    });
+
+    test('a heater that is still not heard once the phone listens again is '
+        'not found', () {
+      withRadio((async, radio, bluetooth) {
+        radio.connectGate = Completer<void>();
+        start(bluetooth);
+        final second = <Object>[];
+        bluetooth
+            .connect('test-heater-2', hcalory.gatt)
+            .connection
+            .then(second.add, onError: second.add);
+        async.flushMicrotasks();
+        radio.hear(hcaloryAdvert());
+        async.elapse(const Duration(seconds: 25));
+        radio.connectGate!.complete();
+        async.elapse(const Duration(seconds: 11));
+        expect((second.single as ConnectFailure).problem, LinkProblem.notFound);
+        expect(radio.scanning, isFalse);
       });
     });
 

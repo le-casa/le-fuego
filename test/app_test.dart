@@ -9,6 +9,7 @@ import 'package:lefuego/src/bluetooth/heater_scanner.dart';
 import 'package:lefuego/src/heater/heater_screen.dart';
 import 'package:lefuego/src/heater/heater_view.dart';
 import 'package:lefuego/src/screens/add_heater_screen.dart';
+import 'package:lefuego/src/screens/connecting_screen.dart';
 import 'package:lefuego/src/screens/heaters_screen.dart';
 import 'package:lefuego/src/screens/pin_screen.dart';
 import 'package:lefuego/src/screens/settings_screen.dart';
@@ -160,7 +161,9 @@ void main() {
       expect(find.text('SIM-HEATER-1'), findsOneWidget);
       await tester.pump(const Duration(seconds: 2));
       expect(find.text('SIM-HEATER-2'), findsOneWidget);
-      expect(find.text('Simulated heater, for testing.'), findsNWidgets(2));
+      // Each says it is simulated, and the second that it has its own PIN.
+      expect(find.text('Simulated heater, for testing.'), findsOneWidget);
+      expect(find.text('Simulated, with a PIN of its own.'), findsOneWidget);
       await tester.pump(const Duration(seconds: 2));
       expect(find.text('2 found'), findsOneWidget);
 
@@ -173,7 +176,8 @@ void main() {
       expect(find.text('2 found'), findsOneWidget);
     });
 
-    testWidgets('a found heater is added through its PIN', (tester) async {
+    testWidgets('a found heater that takes the usual PIN is added with no '
+        'PIN screen: "Connecting", then its own screen', (tester) async {
       final model = await makeModel(stored: storedHeaters([savedDemo]));
       await pumpApp(tester, model);
       // One heater saved: the header leads with a plus.
@@ -183,15 +187,81 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       await tap(tester, find.text('SIM-HEATER-1'));
+      expect(find.byType(ConnectingScreen), findsOneWidget);
+      expect(find.byType(PinScreen), findsNothing);
+      expect(find.text('Connecting'), findsOneWidget);
+      expect(find.textContaining('the usual PIN, 0000'), findsOneWidget);
+      // Nothing to press but Back, and nothing saved yet.
+      expect(find.byType(BigButton), findsNothing);
+      expect(model.heaters, [savedDemo]);
+      expectNoTextCutOff(tester, 'connecting');
+      expectTouchTargets(tester, 'connecting');
+
+      await tester.pump(AppModel.simulatedConnect);
+      await settle(tester);
+      expect(
+        model.heaters.last,
+        const SavedHeater(
+          id: 'sim-1',
+          name: 'SIM-HEATER-1',
+          kind: HeaterKind.simulated,
+          pin: '0000',
+        ),
+      );
+      // Two heaters now: the new one's screen, over the list.
+      expect(find.byType(HeaterScreen), findsOneWidget);
+      expect(find.text('SIM-HEATER-1'), findsOneWidget);
+      expect(find.text('SIMULATED HEATER'), findsOneWidget);
+      expect(semantics('Back to all heaters'), findsOneWidget);
+      expect(semantics('Add a heater'), findsNothing);
+    });
+
+    testWidgets('leaving "Connecting" calls it off: nothing is added', (
+      tester,
+    ) async {
+      final model = await makeModel(stored: storedHeaters([savedDemo]));
+      await pumpApp(tester, model);
+      await tap(tester, semantics('Add a heater'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tap(tester, find.text('SIM-HEATER-1'));
+      expect(find.byType(ConnectingScreen), findsOneWidget);
+      await tap(tester, semantics('Back to the search'));
+      expect(find.byType(AddHeaterScreen), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      expect(model.heaters, [savedDemo]);
+      expect(find.byType(AddHeaterScreen), findsOneWidget);
+    });
+
+    testWidgets('a found heater that turns the usual PIN down leads to the '
+        'PIN screen, which says why, and is added with the PIN typed', (
+      tester,
+    ) async {
+      final model = await makeModel(stored: storedHeaters([savedDemo]));
+      await pumpApp(tester, model);
+      await tap(tester, semantics('Add a heater'));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await tap(tester, find.text('SIM-HEATER-2'));
+      expect(find.byType(ConnectingScreen), findsOneWidget);
+      await tester.pump(AppModel.simulatedConnect);
+      await settle(tester);
+      // The PIN screen takes the Connecting screen's place.
+      expect(find.byType(ConnectingScreen), findsNothing);
       expect(find.byType(PinScreen), findsOneWidget);
-      expect(find.text('Heater PIN'), findsOneWidget);
+      expect(model.stack.map((r) => r.key), ['heater:demo', 'add', 'pin']);
+      expect(find.text('PIN needed'), findsOneWidget);
+      expect(find.textContaining('turns the usual PIN, 0000, down'), findsOne);
+      expect(model.heaters, [savedDemo]);
       expect(semantics('0 of 4 digits entered'), findsOneWidget);
+      expectNoTextCutOff(tester, 'PIN needed');
       BigButton add() => tester.widget<BigButton>(
         find.widgetWithText(BigButton, 'Add this heater'),
       );
       expect(add().onPressed, isNull);
 
       await typePin(tester, '12');
+      // Typing puts the usual headline back.
+      expect(find.text('Heater PIN'), findsOneWidget);
       await tester.tap(semantics('Delete the last digit'));
       await tester.pump();
       expect(semantics('1 of 4 digits entered'), findsOneWidget);
@@ -204,18 +274,38 @@ void main() {
       expect(
         model.heaters.last,
         const SavedHeater(
-          id: 'sim-1',
-          name: 'SIM-HEATER-1',
+          id: 'sim-2',
+          name: 'SIM-HEATER-2',
           kind: HeaterKind.simulated,
           pin: '1934',
         ),
       );
-      // Two heaters now: the new one's screen, over the list.
       expect(find.byType(HeaterScreen), findsOneWidget);
-      expect(find.text('SIM-HEATER-1'), findsOneWidget);
+      expect(find.text('SIM-HEATER-2'), findsOneWidget);
       expect(find.text('SIMULATED HEATER'), findsOneWidget);
-      expect(semantics('Back to all heaters'), findsOneWidget);
-      expect(semantics('Add a heater'), findsNothing);
+    });
+
+    testWidgets('a found heater with no PIN to try first is asked for its '
+        'PIN straight away', (tester) async {
+      final model = await makeModel(stored: storedHeaters([savedDemo]));
+      await pumpApp(tester, model);
+      model.choose(
+        const FoundHeater(
+          id: 'sim-9',
+          name: 'SIM-HEATER-9',
+          note: 'Simulated heater, for testing.',
+          signal: SignalStrength.weak,
+          simulated: true,
+        ),
+      );
+      await settle(tester);
+      expect(find.byType(ConnectingScreen), findsNothing);
+      expect(find.byType(PinScreen), findsOneWidget);
+      expect(find.text('Heater PIN'), findsOneWidget);
+      await typePin(tester, '4071');
+      await tap(tester, find.text('Add this heater'));
+      expect(model.heaters.last.pin, '4071');
+      expect(find.byType(HeaterScreen), findsOneWidget);
     });
 
     testWidgets('the demo heater is never saved twice', (tester) async {
@@ -511,7 +601,7 @@ void main() {
     ) async {
       final first = await makeModel();
       first.openDemo();
-      first.addFound(SimulatedScanner.heaters.first, pin: '2468');
+      await first.addFound(SimulatedScanner.heaters.first, pin: '2468');
       first.rename('sim-1', 'Workshop');
       first.setUnit(TemperatureUnit.fahrenheit);
       first.setAppearance(Appearance.dark);

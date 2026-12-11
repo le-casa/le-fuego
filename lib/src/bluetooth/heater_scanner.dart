@@ -19,8 +19,9 @@ class FoundHeater {
     required this.note,
     required this.signal,
     this.simulated = false,
-    this.needsPin = true,
     this.family,
+    this.defaultPin,
+    this.takesDefaultPin = true,
   });
 
   /// What tells this heater from every other. For a real heater it is the
@@ -39,12 +40,18 @@ class FoundHeater {
   /// says so wherever the heater is shown.
   final bool simulated;
 
-  /// Whether the heater's PIN is asked for before it is added.
-  final bool needsPin;
-
   /// The protocol family the heater was recognised as, for a real heater.
   /// Null for a simulated one.
   final String? family;
+
+  /// The PIN to try before the owner is asked for one: for a real heater
+  /// the one the heater library gives for its family. Null when there is
+  /// none to try, and the PIN is asked for first.
+  final String? defaultPin;
+
+  /// For a simulated heater: whether it takes [defaultPin]. A real heater
+  /// answers that itself.
+  final bool takesDefaultPin;
 
   @override
   bool operator ==(Object other) =>
@@ -54,12 +61,21 @@ class FoundHeater {
       other.note == note &&
       other.signal == signal &&
       other.simulated == simulated &&
-      other.needsPin == needsPin &&
-      other.family == family;
+      other.family == family &&
+      other.defaultPin == defaultPin &&
+      other.takesDefaultPin == takesDefaultPin;
 
   @override
-  int get hashCode =>
-      Object.hash(id, name, note, signal, simulated, needsPin, family);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    note,
+    signal,
+    simulated,
+    family,
+    defaultPin,
+    takesDefaultPin,
+  );
 }
 
 /// The search for heaters nearby.
@@ -94,11 +110,20 @@ class NoScanner implements HeaterScanner {
 /// A scanner that "finds" two simulated heaters, one after the other, so
 /// the flow with several heaters can be tried with no hardware. Debug
 /// builds and LEFUEGO_DEV builds only; each is labelled as simulated.
+///
+/// The two take the two ways in. The first takes the usual PIN, so a tap
+/// adds it after a moment of "Connecting". The second turns the usual PIN
+/// down, so the PIN screen follows and can be tried: any four digits will
+/// do there.
 class SimulatedScanner implements HeaterScanner {
   const SimulatedScanner({this.step = const Duration(milliseconds: 700)});
 
   /// The wait before each heater turns up, and before the search ends.
   final Duration step;
+
+  /// The PIN the simulated heaters are tried with first. Made up: the
+  /// real one for each family comes from the heater library.
+  static const String usualPin = '0000';
 
   static const List<FoundHeater> heaters = [
     FoundHeater(
@@ -107,13 +132,16 @@ class SimulatedScanner implements HeaterScanner {
       note: 'Simulated heater, for testing.',
       signal: SignalStrength.strong,
       simulated: true,
+      defaultPin: usualPin,
     ),
     FoundHeater(
       id: 'sim-2',
       name: 'SIM-HEATER-2',
-      note: 'Simulated heater, for testing.',
+      note: 'Simulated, with a PIN of its own.',
       signal: SignalStrength.medium,
       simulated: true,
+      defaultPin: usualPin,
+      takesDefaultPin: false,
     ),
   ];
 

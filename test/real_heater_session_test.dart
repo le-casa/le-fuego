@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:aio_cdh_dart/aio_cdh_dart.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -336,26 +338,157 @@ void main() {
   });
 
   group('the PIN', () {
-    test('a refused PIN is said, and not sent again by itself', () {
+    test('a refused PIN is tried three times, four seconds apart, and then '
+        'no more', () {
       withRig((rig) {
         rig.heater.acceptsPin = false;
-        rig.connect();
+        final asked = <bool>[];
+        rig.session.pinNeeded.addListener(
+          () => asked.add(rig.session.pinNeeded.value),
+        );
+        rig.session.want(true);
+        // The first try: heard after 0.1 s, refused at once.
+        rig.async.elapse(const Duration(seconds: 1));
+        expect(rig.radio.links, hasLength(1));
+        expect(rig.radio.links.first.closed, isTrue);
+        // Between the tries it is still "connecting", with nothing to say.
+        expect(rig.session.link, HeaterLink.connecting);
+        expect(rig.session.problem.value, isNull);
+        expect(rig.session.pinNeeded.value, isFalse);
+
+        // The second, four seconds after the first was turned down.
+        rig.async.elapse(const Duration(seconds: 3));
+        expect(rig.radio.links, hasLength(1));
+        rig.async.elapse(const Duration(seconds: 2));
+        expect(rig.radio.links, hasLength(2));
+        expect(rig.session.link, HeaterLink.connecting);
+
+        // The third and last.
+        rig.async.elapse(const Duration(seconds: 5));
+        expect(rig.radio.links, hasLength(3));
         expect(rig.session.link, HeaterLink.lost);
         expect(rig.session.problem.value, LinkProblem.pinRefused);
-        expect(rig.radio.links.single.closed, isTrue);
-        rig.async.elapse(const Duration(minutes: 10));
-        expect(rig.radio.links, hasLength(1));
+        expect(rig.session.pinNeeded.value, isTrue);
+        expect(asked, [true]);
+        expect(rig.links, [HeaterLink.connecting, HeaterLink.lost]);
+
+        // Nothing more, however long the session stays wanted: not every
+        // 30 seconds, not ever.
+        rig.async.elapse(const Duration(hours: 1));
+        expect(rig.radio.links, hasLength(3));
+        expect(rig.radio.scanning, isFalse);
+        for (final link in rig.radio.links) {
+          expect(link.closed, isTrue);
+          // Each try wrote the PIN once and nothing else.
+          expect(link.writes, [commandHex(pinVector)]);
+        }
         expect(rig.commands, isEmpty);
+      });
+    });
+
+    test('a heater that takes the connection and never answers the PIN '
+        'counts the same: three tries, then no more', () {
+      withRig((rig) {
+        rig.heater.answers = false;
+        rig.session.want(true);
+        // Each try waits the driver's ten seconds for a reading.
+        rig.async.elapse(const Duration(seconds: 11));
+        expect(rig.session.link, HeaterLink.connecting);
+        expect(rig.session.problem.value, isNull);
+        rig.async.elapse(const Duration(seconds: 40));
+        expect(rig.radio.links, hasLength(3));
+        expect(rig.session.link, HeaterLink.lost);
+        expect(rig.session.problem.value, LinkProblem.noAnswer);
+        expect(rig.session.pinNeeded.value, isTrue);
+        rig.async.elapse(const Duration(hours: 1));
+        expect(rig.radio.links, hasLength(3));
+      });
+    });
+
+    test('a connection that goes away before the PIN is answered counts '
+        'too: nothing says it was not the PIN', () {
+      withRig((rig) {
+        rig.heater.answers = false;
+        rig.radio.onConnect = (link) {
+          rig.heater.attach(link);
+          // The heater hangs up 3.5 s later, as the library's capture saw
+          // it do with a link that had not signed in.
+          Timer(const Duration(milliseconds: 3500), link.drop);
+        };
+        rig.session.want(true);
+        rig.async.elapse(const Duration(seconds: 30));
+        expect(rig.radio.links, hasLength(3));
+        expect(rig.session.problem.value, LinkProblem.noAnswer);
+        expect(rig.session.pinNeeded.value, isTrue);
+      });
+    });
+
+    test('a link that goes away after the heater accepted the PIN is a '
+        'lost link, not a PIN matter: it is tried again as before', () {
+      withRig((rig) {
+        rig.radio.onConnect = (link) {
+          // Accepts the PIN, with the captured reply, and then goes away
+          // before its first reading.
+          link.onWrite = (hex) {
+            if (hex.substring(16, 18) != '0c') return;
+            link.notify(replyHex(pinVector));
+            Timer(const Duration(milliseconds: 200), link.drop);
+          };
+        };
+        rig.session.want(true);
+        rig.async.elapse(const Duration(seconds: 1));
+        expect(rig.session.link, HeaterLink.lost);
+        expect(rig.session.problem.value, LinkProblem.lost);
+        // On through the usual waits, well past three tries.
+        rig.async.elapse(const Duration(minutes: 3));
+        expect(rig.radio.links.length, greaterThan(5));
+        expect(rig.session.pinNeeded.value, isFalse);
+      });
+    });
+
+    test('a lost link in between does not use up the three tries, and a '
+        'link that came up starts them over', () {
+      withRig((rig) {
+        rig.connect();
+        expect(rig.session.link, HeaterLink.connected);
+        // Out of reach for a while: looked for with the usual waits.
+        rig.radio.nearby.clear();
+        rig.radio.links.single.drop();
+        rig.async.elapse(const Duration(minutes: 5));
+        expect(rig.session.pinNeeded.value, isFalse);
+        expect(rig.radio.links, hasLength(1));
+        // Back, and now it refuses the PIN: three tries from here.
+        rig.heater.acceptsPin = false;
+        rig.radio.nearby.add(hcaloryAdvert());
+        rig.async.elapse(const Duration(minutes: 1));
+        expect(rig.radio.links, hasLength(4));
+        expect(rig.session.pinNeeded.value, isTrue);
+      });
+    });
+
+    test('the second try gets through: no PIN is asked for', () {
+      withRig((rig) {
+        rig.heater.acceptsPin = false;
+        rig.session.want(true);
+        rig.async.elapse(const Duration(seconds: 1));
+        rig.heater.acceptsPin = true;
+        rig.async.elapse(const Duration(seconds: 5));
+        expect(rig.session.link, HeaterLink.connected);
+        expect(rig.session.pinNeeded.value, isFalse);
+        expect(rig.links, [HeaterLink.connecting, HeaterLink.connected]);
       });
     });
 
     test('after the PIN is changed it tries again, with the new one', () {
       withRig((rig) {
         rig.heater.acceptsPin = false;
-        rig.connect();
+        rig.session.want(true);
+        rig.async.elapse(const Duration(seconds: 15));
+        expect(rig.session.pinNeeded.value, isTrue);
         rig.heater.acceptsPin = true;
         rig.pin = '1234';
-        rig.session.reconnect();
+        rig.session.tryPin();
+        expect(rig.session.pinNeeded.value, isFalse);
         rig.async.elapse(const Duration(seconds: 1));
         expect(rig.session.link, HeaterLink.connected);
         expect(
@@ -365,27 +498,71 @@ void main() {
       });
     });
 
-    test('a saved PIN the driver cannot send is treated as refused', () {
+    test('a PIN the owner typed gets one try', () {
+      withRig((rig) {
+        rig.heater.acceptsPin = false;
+        rig.session.want(true);
+        rig.async.elapse(const Duration(seconds: 15));
+        expect(rig.radio.links, hasLength(3));
+        rig.session.tryPin(once: true);
+        rig.async.elapse(const Duration(seconds: 1));
+        expect(rig.radio.links, hasLength(4));
+        expect(rig.session.link, HeaterLink.lost);
+        expect(rig.session.problem.value, LinkProblem.pinRefused);
+        expect(rig.session.pinNeeded.value, isTrue);
+        rig.async.elapse(const Duration(hours: 1));
+        expect(rig.radio.links, hasLength(4));
+      });
+    });
+
+    test('a typed PIN that could not be tried leaves the session waiting '
+        'for a PIN, not trying the old one', () {
+      withRig((rig) {
+        rig.heater.acceptsPin = false;
+        rig.session.want(true);
+        rig.async.elapse(const Duration(seconds: 15));
+        rig.radio.nearby.clear();
+        rig.session.tryPin(once: true);
+        rig.async.elapse(const Duration(seconds: 11));
+        expect(rig.session.problem.value, LinkProblem.notFound);
+        expect(rig.session.pinNeeded.value, isTrue);
+        rig.radio.nearby.add(hcaloryAdvert());
+        rig.async.elapse(const Duration(hours: 1));
+        expect(rig.radio.links, hasLength(3));
+      });
+    });
+
+    test('coming back to the foreground does not try a refused PIN again', () {
+      withRig((rig) {
+        rig.heater.acceptsPin = false;
+        rig.session.want(true);
+        rig.async.elapse(const Duration(seconds: 15));
+        expect(rig.session.pinNeeded.value, isTrue);
+        rig.session.want(false);
+        expect(rig.session.problem.value, isNull);
+        rig.async.elapse(const Duration(minutes: 10));
+        rig.session.want(true);
+        rig.async.elapse(const Duration(minutes: 10));
+        expect(rig.radio.links, hasLength(3));
+        // It still says why, and still waits for a PIN.
+        expect(rig.session.link, HeaterLink.lost);
+        expect(rig.session.problem.value, LinkProblem.pinRefused);
+        expect(rig.session.pinNeeded.value, isTrue);
+      });
+    });
+
+    test('a saved PIN the driver cannot send is not tried at all', () {
       withRig((rig) {
         rig.connect();
         expect(rig.session.link, HeaterLink.lost);
         expect(rig.session.problem.value, LinkProblem.pinRefused);
+        expect(rig.session.pinNeeded.value, isTrue);
         // The connection was let go with nothing written on it.
         expect(rig.radio.links.single.closed, isTrue);
         expect(rig.radio.links.single.writes, isEmpty);
         rig.async.elapse(const Duration(minutes: 5));
         expect(rig.radio.links, hasLength(1));
       }, pin: '12a');
-    });
-
-    test('a heater that takes the connection and says nothing gave no '
-        'answer', () {
-      withRig((rig) {
-        rig.heater.answers = false;
-        rig.session.want(true);
-        rig.async.elapse(const Duration(seconds: 11));
-        expect(rig.session.problem.value, LinkProblem.noAnswer);
-      });
     });
   });
 

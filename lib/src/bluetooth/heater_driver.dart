@@ -41,13 +41,22 @@ enum LinkProblem {
   /// The heater answered the PIN with a refusal.
   pinRefused,
 
-  /// The heater took the connection and then said nothing, or dropped it,
-  /// before its first reading. A wrong PIN may look like this too: what a
-  /// heater does with one has not been seen.
+  /// The PIN was sent and the heater neither accepted nor refused it: it
+  /// said nothing, or the connection went away, before its first reading.
+  /// A wrong PIN may look like this, and so may a heater at the edge of
+  /// reach: what a heater does with a wrong PIN has not been seen. It is
+  /// counted as a PIN that was not taken, which is the careful reading.
   noAnswer,
 
-  /// The link was up and then went away.
-  lost,
+  /// The link was up and then went away, or went away after the heater had
+  /// accepted the PIN.
+  lost;
+
+  /// Whether this is a PIN the heater did not take, as far as the library
+  /// can tell: an outright refusal, or no answer to the PIN at all. These
+  /// are the tries that are counted and limited; see `RealHeaterSession`.
+  bool get aboutThePin =>
+      this == LinkProblem.pinRefused || this == LinkProblem.noAnswer;
 }
 
 /// A session a driver opened over a connection, and how to ask it why its
@@ -74,6 +83,7 @@ class HeaterDriver {
     required this.family,
     required this.label,
     required this.gatt,
+    required this.defaultPin,
     required this.capabilities,
     required this.errorMeanings,
     required this.score,
@@ -91,6 +101,11 @@ class HeaterDriver {
   final String label;
 
   final GattPipe gatt;
+
+  /// The PIN to try before asking the owner for one, as the library gives
+  /// it for this family. Null when the library knows none: then the PIN is
+  /// asked for first.
+  final String? defaultPin;
 
   /// What a heater of this family can be asked to do.
   final HeaterCapabilities capabilities;
@@ -144,6 +159,7 @@ class HeaterDriver {
       notify: HcaloryGatt.notify,
       write: HcaloryGatt.write,
     ),
+    defaultPin: HcalorySession.defaultPin,
     capabilities: HcalorySession.heaterCapabilities,
     // The library's notes: the codes E01 to E11 are known, what each one
     // means is not, and no fault has been captured on a heater.
@@ -172,17 +188,26 @@ OpenedSession _openHcalory(
   );
   return (
     session: session,
+    // What the library can tell about a PIN that was not taken: an answer
+    // other than "accepted" is a refusal (known from a source, never
+    // captured); "accepted" seen means whatever went wrong after it was not
+    // the PIN; and a link that ends before either, with no reading, could
+    // be a wrong PIN the heater ignored or a heater out of reach. That last
+    // case counts as a PIN that was not taken.
     whyLost: () => switch (session.linkLoss) {
       HcaloryLinkLoss.pinRefused => LinkProblem.pinRefused,
-      HcaloryLinkLoss.pinNotSent ||
-      HcaloryLinkLoss.noStatus => LinkProblem.noAnswer,
-      // A link that closes before the first reading never came up.
-      HcaloryLinkLoss.transportClosed =>
-        session.status == null ? LinkProblem.noAnswer : LinkProblem.lost,
+      HcaloryLinkLoss.pinNotSent => LinkProblem.noAnswer,
+      HcaloryLinkLoss.noStatus || HcaloryLinkLoss.transportClosed =>
+        _hcalorySignedIn(session) ? LinkProblem.lost : LinkProblem.noAnswer,
       HcaloryLinkLoss.statusStopped || null => LinkProblem.lost,
     },
   );
 }
+
+/// Whether the heater let the session in: it said the PIN was accepted, or
+/// it sent a reading, which it does not do before the PIN.
+bool _hcalorySignedIn(HcalorySession session) =>
+    session.pinAccepted || session.status != null;
 
 bool? _hcaloryCountsInFahrenheit(HeaterSession session) {
   if (session is! HcalorySession) return null;

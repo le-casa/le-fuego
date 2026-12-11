@@ -21,6 +21,7 @@ import 'package:aio_cdh_dart/aio_cdh_dart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lefuego/src/app/saved_heater.dart';
 import 'package:lefuego/src/bluetooth/heater_driver.dart';
 import 'package:lefuego/src/bluetooth/radio_bluetooth.dart';
 import 'package:lefuego/src/heater/heater_screen.dart';
@@ -238,13 +239,33 @@ Future<void> _pumpReal(
   await tester.pump(const Duration(seconds: 1));
 }
 
-/// The app on a fake radio with one fake heater in reach, at the PIN
-/// screen of that heater. [accepts] says whether the heater takes the PIN.
-Future<void> _openRealPin(
+/// How far adding a real heater has got in a picture.
+enum _Adding {
+  /// The search has found the heater.
+  found('add-heater-found'),
+
+  /// It was tapped and is being connected with the usual PIN.
+  connecting('connecting-real'),
+
+  /// It turned the usual PIN down three times, and the PIN is asked for.
+  pinNeeded('pin-needed-real'),
+
+  /// A PIN was typed and refused.
+  pinRefused('pin-refused');
+
+  const _Adding(this.file);
+
+  /// The name its pictures are filed under.
+  final String file;
+}
+
+/// The app on a fake radio with one fake heater in reach that turns every
+/// PIN down, as far into adding that heater as [stage] says.
+Future<void> _openRealAdd(
   WidgetTester tester, {
   required Brightness brightness,
   required Key boundary,
-  required bool refused,
+  required _Adding stage,
   Phone phone = Phone.prototype,
 }) async {
   final radio = FakeRadio()..nearby.add(hcaloryAdvert());
@@ -267,9 +288,14 @@ Future<void> _openRealPin(
   await tester.tap(find.bySemanticsLabel('Add a heater'));
   await settle(tester);
   await tester.pump(const Duration(seconds: 9));
-  if (!refused) return;
+  if (stage == _Adding.found) return;
   await tester.tap(find.text(heaterName));
   await settle(tester);
+  if (stage == _Adding.connecting) return;
+  // Three tries of the usual PIN, four seconds apart.
+  await tester.pump(const Duration(seconds: 10));
+  await settle(tester);
+  if (stage == _Adding.pinNeeded) return;
   for (var i = 0; i < 4; i++) {
     await tester.tap(
       find.descendant(
@@ -282,6 +308,86 @@ Future<void> _openRealPin(
   await tester.tap(find.text('Add this heater'));
   await tester.pump(const Duration(seconds: 1));
   await settle(tester);
+}
+
+/// A real heater as the app saves it, for the pictures of the list. The
+/// identifiers and names are made up.
+SavedHeater _savedReal(int n, String name) => SavedHeater(
+  id: 'test-heater-$n',
+  name: name,
+  kind: HeaterKind.real,
+  pin: '0000',
+  family: 'hcalory',
+);
+
+/// The list of all heaters with three real heaters saved, on a fake radio:
+/// one heating, one out of reach and one that turns its PIN down. With
+/// [open], the last one has been tapped and its PIN screen is on show.
+Future<void> _openLiveList(
+  WidgetTester tester, {
+  required Brightness brightness,
+  required Key boundary,
+  bool open = false,
+  Phone phone = Phone.prototype,
+}) async {
+  final radio = FakeRadio();
+  final heaters = {
+    'test-heater-1': FakeHcalory(status: heating25C),
+    'test-heater-3': FakeHcalory(acceptsPin: false),
+  };
+  for (final id in heaters.keys) {
+    radio.nearby.add(hcaloryAdvert(id: id));
+  }
+  radio.onConnect = (link) => heaters[radio.connects.last]!.attach(link);
+  final bluetooth = RadioBluetooth(radio);
+  final model = await makeModel(
+    stored: storedHeaters([
+      _savedReal(1, 'Camper'),
+      _savedReal(2, 'Workshop'),
+      _savedReal(3, 'Boat'),
+      savedDemo,
+    ]),
+    bluetooth: bluetooth,
+    connector: bluetooth,
+    scanner: bluetooth,
+  );
+  await pumpApp(
+    tester,
+    model,
+    phone: phone,
+    brightness: brightness,
+    boundaryKey: boundary,
+  );
+  // Long enough for the three tries of the refused PIN, and for the first
+  // search for the heater that is not there to give up.
+  await tester.pump(const Duration(milliseconds: 10500));
+  await settle(tester);
+  if (!open) return;
+  await tester.tap(find.text('Boat'));
+  await settle(tester);
+}
+
+/// The heater screen with a setpoint the owner has just chosen and the
+/// heater has not confirmed yet.
+Future<void> _pumpPending(
+  WidgetTester tester, {
+  required Phone phone,
+  required Brightness brightness,
+  required Key boundary,
+}) async {
+  await pumpHeaterScreen(
+    tester,
+    StubSession(sampleState(RunPhase.running)),
+    phone: phone,
+    brightness: brightness,
+    boundaryKey: boundary,
+  );
+  await tester.pump(const Duration(seconds: 1));
+  for (var i = 0; i < 3; i++) {
+    await tester.tap(find.bySemanticsLabel('Raise'));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  await tester.pump(const Duration(milliseconds: 400));
 }
 
 /// The size the heater screen's pictures in `docs/screenshots` are drawn
@@ -378,6 +484,21 @@ void main() {
       await _save(tester, boundary, '$docs/heater-$name.png');
       await tester.pumpWidget(const SizedBox());
     }
+    // A setpoint on its way to the heater.
+    for (final brightness in Brightness.values) {
+      await _pumpPending(
+        tester,
+        phone: _docsPhone,
+        brightness: brightness,
+        boundary: boundary,
+      );
+      await _save(
+        tester,
+        boundary,
+        '$docs/heater-setpoint-pending-${brightness.name}.png',
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
     // Heating at the two test phones' sizes.
     for (final phone in [Phone.iPhone12Mini, Phone.pixel3]) {
       await pumpHeaterScreen(
@@ -398,8 +519,8 @@ void main() {
   });
 
   // A real heater, for the repository: its screen in each link state in
-  // light, the two that differ most in dark, and the two screens of adding
-  // one.
+  // light, the two that differ most in dark, the screens of adding one,
+  // and the list of all heaters with real ones in it.
   testWidgets('a real heater, for docs', skip: docs == null, (tester) async {
     for (final shot in _realShots) {
       for (final brightness in Brightness.values) {
@@ -423,17 +544,31 @@ void main() {
       }
     }
     for (final brightness in Brightness.values) {
-      for (final refused in [false, true]) {
-        await _openRealPin(
+      for (final stage in _Adding.values) {
+        await _openRealAdd(
           tester,
           brightness: brightness,
           boundary: boundary,
-          refused: refused,
+          stage: stage,
         );
         await _save(
           tester,
           boundary,
-          '$docs/${refused ? 'pin-refused' : 'add-heater-found'}'
+          '$docs/${stage.file}-${brightness.name}.png',
+        );
+        await tester.pumpWidget(const SizedBox());
+      }
+      for (final open in [false, true]) {
+        await _openLiveList(
+          tester,
+          brightness: brightness,
+          boundary: boundary,
+          open: open,
+        );
+        await _save(
+          tester,
+          boundary,
+          '$docs/${open ? 'pin-saved-refused' : 'heaters-real'}'
           '-${brightness.name}.png',
         );
         await tester.pumpWidget(const SizedBox());
@@ -463,22 +598,49 @@ void main() {
           );
           await tester.pumpWidget(const SizedBox());
         }
-        for (final refused in [false, true]) {
-          await _openRealPin(
+        for (final stage in _Adding.values) {
+          await _openRealAdd(
             tester,
             phone: phone,
             brightness: brightness,
             boundary: boundary,
-            refused: refused,
+            stage: stage,
+          );
+          await _save(
+            tester,
+            boundary,
+            '$dir/render-$slug-${brightness.name}-${stage.file}.png',
+          );
+          await tester.pumpWidget(const SizedBox());
+        }
+        for (final open in [false, true]) {
+          await _openLiveList(
+            tester,
+            phone: phone,
+            brightness: brightness,
+            boundary: boundary,
+            open: open,
           );
           await _save(
             tester,
             boundary,
             '$dir/render-$slug-${brightness.name}-'
-            '${refused ? 'pin-refused' : 'add-heater-found'}.png',
+            '${open ? 'pin-saved-refused' : 'heaters-real'}.png',
           );
           await tester.pumpWidget(const SizedBox());
         }
+        await _pumpPending(
+          tester,
+          phone: phone,
+          brightness: brightness,
+          boundary: boundary,
+        );
+        await _save(
+          tester,
+          boundary,
+          '$dir/render-$slug-${brightness.name}-setpoint-pending.png',
+        );
+        await tester.pumpWidget(const SizedBox());
       }
     });
   }

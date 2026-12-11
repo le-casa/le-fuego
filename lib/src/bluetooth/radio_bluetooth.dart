@@ -233,7 +233,7 @@ class RadioBluetooth
     await previous;
     try {
       attempt.check();
-      _paused++;
+      _pause();
       try {
         await _syncScan();
         final link = await radio.connect(
@@ -254,7 +254,7 @@ class RadioBluetooth
           RadioFailure.connectFailed => LinkProblem.connectFailed,
         }, e.detail);
       } finally {
-        _paused--;
+        _resume();
         unawaited(_syncScan());
       }
     } finally {
@@ -262,8 +262,30 @@ class RadioBluetooth
     }
   }
 
-  /// Completes when the scan hears the device [id], and fails when
-  /// [findFor] passes without it or the attempt is called off.
+  /// The scan stops while a connection is opened. Whoever is waiting to
+  /// hear a heater is told, so the time the phone was not listening is not
+  /// counted against that heater: with several heaters saved, one may be
+  /// connecting while another is still being listened for.
+  void _pause() {
+    if (_paused++ > 0) return;
+    for (final user in _users.toList()) {
+      user.paused?.call();
+    }
+  }
+
+  void _resume() {
+    if (--_paused > 0) return;
+    for (final user in _users.toList()) {
+      user.resumed?.call();
+    }
+  }
+
+  /// How finely the time spent listening for a heater is counted.
+  static const Duration _listenStep = Duration(milliseconds: 250);
+
+  /// Completes when the scan hears the device [id], and fails when the
+  /// phone has listened for [findFor] without it or the attempt is called
+  /// off.
   Future<void> _hear(String id, _Attempt attempt) {
     final done = Completer<void>();
     Timer? timer;
@@ -281,6 +303,22 @@ class RadioBluetooth
       }
     }
 
+    // Only the time the phone is really listening counts towards "not
+    // found", so it is counted in short steps that stop with the scan.
+    var left = findFor;
+    void listenFor() {
+      timer?.cancel();
+      final step = left < _listenStep ? left : _listenStep;
+      timer = Timer(step, () {
+        left -= step;
+        if (left <= Duration.zero) {
+          end(const ConnectFailure(LinkProblem.notFound));
+        } else {
+          listenFor();
+        }
+      });
+    }
+
     user = _ScanUser(
       heard: (advert) {
         if (advert.id == id) end();
@@ -288,11 +326,14 @@ class RadioBluetooth
       failed: () => end(
         const ConnectFailure(LinkProblem.connectFailed, 'the scan failed'),
       ),
+      // Not listening is not "not found": the count stops with the scan
+      // and goes on when it does.
+      paused: () => timer?.cancel(),
+      resumed: () {
+        if (!done.isCompleted) listenFor();
+      },
     );
-    timer = Timer(
-      findFor,
-      () => end(const ConnectFailure(LinkProblem.notFound)),
-    );
+    if (_paused == 0) listenFor();
     attempt.onCancel = () => end(const ConnectFailure.cancelled());
     _join(user);
     return done.future;
@@ -301,12 +342,21 @@ class RadioBluetooth
 
 /// Someone listening to the shared scan.
 class _ScanUser {
-  _ScanUser({required this.heard, required this.failed});
+  _ScanUser({
+    required this.heard,
+    required this.failed,
+    this.paused,
+    this.resumed,
+  });
 
   final void Function(RadioAdvert advert) heard;
 
   /// The scan could not run. The user is told once and hears nothing more.
   final void Function() failed;
+
+  /// The scan stopped for a connection to be opened, and started again.
+  final void Function()? paused;
+  final void Function()? resumed;
 }
 
 /// One connect attempt's "called off" flag.
@@ -359,6 +409,7 @@ class _Seen {
           ? SignalStrength.strong
           : (rssi >= -80 ? SignalStrength.medium : SignalStrength.weak),
       family: best.family,
+      defaultPin: best.defaultPin,
     );
   }
 }
