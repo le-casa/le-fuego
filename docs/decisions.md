@@ -103,10 +103,18 @@ defaults.
   again. The screen says so in a few plain words and the person decides.
   A command the library turned down is "Not sent"; one that failed on the
   way is "Not confirmed", because it may have arrived.
-- **Stop is always there while the link is up.** A real heater's screen
-  has a Stop key beside the headline in every state, whatever else is
-  grey or locked, including the states the app does not know. One press
-  sends one stop. The demo heater has no such key (2026-12-09).
+- **The slider is the only stop, and it stops in every state where
+  stopping means something** (2026-12-10). There is no separate stop key:
+  the screen has one control for starting and stopping, and a second one
+  that is always there breaks that. A Stop key beside the headline was
+  tried on a real heater's screen (2026-12-09) and taken out again. A
+  handle is engaged, and sliding it back sends one stop, while the heater
+  starts, heats or runs its fan, in standby, while priming, and in a
+  state the app cannot read. One slide sends one stop; it is never sent
+  again and never sent by itself. Nothing can be stopped while the heater
+  is off, after a fault, while it cools down (it is already stopping) or
+  while it is not connected; out of reach, the heater's own controller is
+  the way to stop it, and the screen says so.
 - **Nothing is offered that the heater would turn down.** The arrows are
   grey unless the heater reports being in the mode their value belongs
   to, the value is known and the driver gives a range. So the fan level
@@ -131,7 +139,9 @@ defaults.
   in bold. After a command that did not go through, the sentence gives
   way to a few words about it for six seconds; nothing else changes.
 - **Standby** has its own headline, not "Off": the thermostat is holding
-  the heater and it can start again by itself (2026-12-09).
+  the heater and it can start again by itself (2026-12-09). The heater is
+  still switched on, so the flame handle is engaged; see the slider
+  (2026-12-10).
 - **Faults on a heater whose codes are not established:** the headline is
   the code the heater sent, and the sentence opens "Fault code E03." and
   says what it may mean, as a lead that is not confirmed for this heater.
@@ -144,6 +154,23 @@ defaults.
   end stops it. The track has no outline: over a wash it is the light
   surface, and on the plain background (off) it is a grey of its own, so
   it still stands apart in light mode.
+- **Slider, state by state** (2026-12-10), the same for a real heater,
+  the demo heater and a simulated one:
+  - off: both handles at rest;
+  - starting, igniting, heating: the flame handle engaged in the heating
+    colour, "Stop heating";
+  - fan only: the fan handle engaged, "Stop fan";
+  - standby: the flame handle engaged in neutral colours (ink on the
+    plain grey track, no amber), "Switch off". The heater is switched on
+    and will start again by itself, so it must be possible to switch it
+    off, and a second start must not be offered;
+  - a state the app cannot read, and priming: the same neutral engaged
+    handle. Neither heat nor fan is offered on top of a state the app
+    does not understand;
+  - cooling down, connecting, not connected: locked, both handles at
+    rest;
+  - fault: both handles at rest, the flame handle in the fault colour
+    reading "Try again".
 - **Numbers:** one dot grid, 8 px pitch with 7 px dots. Large digits are
   the 10 Pixel Bold patterns; small digits are three by five with strokes
   one dot wide.
@@ -165,7 +192,7 @@ defaults.
   heating mode. Seen on an Hcalory heater (2026-12-08); other makes
   unchecked.
 - **Not connected:** dashes for the reading and the setpoint, grey
-  arrows, slider locked, no Stop key. The same while connecting. The
+  arrows, slider locked. The same while connecting. The
   sentence says why when the app knows: Bluetooth off or not allowed, the
   PIN refused, or the heater out of reach.
 - **Cooling down:** the slider is locked and the arrows are grey until
@@ -191,7 +218,11 @@ defaults.
   each card shows a reading. For now a real heater's card says "Not
   connected" until it is opened: one connection at a time, and a heater
   takes only one phone.
-- Whether the demo heater should have the Stop key too. It is as it was.
+- The words on the neutral engaged handle. It reads "Switch off" in
+  standby, in an unknown state and while priming; "Stop heating" would be
+  wrong where nothing is burning. A proposal.
+- Priming is treated like an unknown state on the slider. No heater the
+  app talks to reports it yet.
 - What a heater does with a wrong PIN. The library reads a refusal from
   its reply, which has not been captured; a heater that just drops the
   link shows as "Not let in", and a saved heater in that state is tried
