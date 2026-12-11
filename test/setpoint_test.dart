@@ -328,6 +328,40 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
     });
 
+    testWidgets('the heater reporting while a finger is on the scale does '
+        'not disturb the drag, before it has moved a whole unit or after', (
+      tester,
+    ) async {
+      final session = StubSession(sampleState(RunPhase.running));
+      await pumpHeaterScreen(tester, session);
+      final finger = await tester.startGesture(tester.getCenter(scale));
+      await tester.pump();
+      // A new reading, with the finger down and nothing moved yet.
+      session.emit(sampleState(RunPhase.running, cabin: 18.5));
+      await tester.pump();
+      await finger.moveBy(const Offset(0, 3));
+      await tester.pump();
+      session.emit(sampleState(RunPhase.running, cabin: 19));
+      await tester.pump();
+      expect(tapeOf(tester).following, isTrue);
+      expect(tapeOf(tester).spec.value, closeTo(21.25, 0.001));
+
+      await finger.moveBy(const Offset(0, 33));
+      await tester.pump();
+      expect(semantics('Set to 24 °C, not confirmed yet'), findsOneWidget);
+      session.emit(sampleState(RunPhase.running, cabin: 19.5));
+      await tester.pump();
+      expect(semantics('Set to 24 °C, not confirmed yet'), findsOneWidget);
+      expect(tapeOf(tester).following, isTrue);
+      await finger.moveBy(const Offset(0, 12));
+      await finger.up();
+      await tester.pump();
+      expect(session.sent, const [SetTargetTemperature(25)]);
+      session.emit(sampleState(RunPhase.running, target: 25));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(semantics('Set to 25 °C'), findsOneWidget);
+    });
+
     testWidgets('it stops at both ends of the range the heater gives', (
       tester,
     ) async {

@@ -125,6 +125,9 @@ class SetpointControl {
     _sendTimer?.cancel();
     _sendTimer = null;
     _dragAt = from.toDouble();
+    // The drag belongs to the scale it started on, also before it has
+    // chosen a value.
+    _scale = (view.setpointKind, view.unit);
   }
 
   /// The finger has just moved the scale by [units] of it. The value
@@ -147,6 +150,12 @@ class SetpointControl {
   void dragEnd() {
     if (_dragAt == null) return;
     _dragAt = null;
+    if (_value == null) {
+      // The finger never moved the scale a whole unit: nothing was chosen.
+      _clear();
+      onChanged();
+      return;
+    }
     onChanged();
     unawaited(_flush());
   }
@@ -161,7 +170,10 @@ class SetpointControl {
 
   /// The heater reported something new, or the link or the screen's unit
   /// changed. The chosen value is dropped when it no longer applies, and
-  /// is confirmed when the heater reports it.
+  /// is confirmed when the heater reports it. A report that changes
+  /// neither what the setpoint is nor whether it can be set leaves a
+  /// gesture that is under way alone: a heater reports every second or
+  /// two.
   void heaterChanged() {
     if (_value == null && _dragAt == null) return;
     final view = read();
