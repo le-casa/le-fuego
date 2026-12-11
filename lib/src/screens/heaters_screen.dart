@@ -1,7 +1,9 @@
 import 'package:aio_cdh_dart/aio_cdh_dart.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../app/saved_heater.dart';
+import '../bluetooth/heater_driver.dart';
 import '../heater/dot_matrix.dart';
 import '../heater/heater_icons.dart';
 import '../heater/heater_screen.dart';
@@ -9,15 +11,23 @@ import '../heater/heater_view.dart';
 import '../theme/tokens.dart';
 import '../ui/kit.dart';
 
-/// One card of the list: a saved heater and its open session.
+/// One card of the list: a saved heater and its open session. For a real
+/// heater, also why it is not connected ([problem]), whether it has
+/// stopped taking its PIN ([pinNeeded]), and whether it is left
+/// unconnected because enough others are ([held]).
 typedef HeaterEntry = ({
   SavedHeater heater,
   HeaterSession session,
   HeaterSource source,
+  ValueListenable<LinkProblem?>? problem,
+  ValueListenable<bool>? pinNeeded,
+  bool held,
 });
 
-/// All heaters, one card each with its state and cabin temperature. Only
-/// reachable with two or more heaters saved.
+/// All heaters, one card each with its state and cabin temperature, live:
+/// every saved heater is connected while the list is on screen, a real one
+/// as much as a simulated one. Only reachable with two or more heaters
+/// saved.
 class HeatersScreen extends StatelessWidget {
   const HeatersScreen({
     super.key,
@@ -54,6 +64,9 @@ class HeatersScreen extends StatelessWidget {
                   heater: entry.heater,
                   session: entry.session,
                   source: entry.source,
+                  problem: entry.problem,
+                  pinNeeded: entry.pinNeeded,
+                  held: entry.held,
                   unit: unit,
                   onTap: () => onOpen(entry.heater),
                 );
@@ -77,14 +90,18 @@ class HeatersScreen extends StatelessWidget {
 /// connected as, and the cabin temperature in small dots. The card takes
 /// the wash of the heater's state, as the heater's own screen does.
 ///
-/// A real heater is connected only while its own screen is open, so in
-/// this list its card says "Not connected" and shows no reading.
+/// A real heater's card is as live as its own screen. While the heater
+/// is not connected the card keeps the heater's name, shows no reading,
+/// and says why in a few words: out of reach, Bluetooth off, PIN needed.
 class _HeaterCard extends StatelessWidget {
   const _HeaterCard({
     super.key,
     required this.heater,
     required this.session,
     required this.source,
+    required this.problem,
+    required this.pinNeeded,
+    required this.held,
     required this.unit,
     required this.onTap,
   });
@@ -92,6 +109,9 @@ class _HeaterCard extends StatelessWidget {
   final SavedHeater heater;
   final HeaterSession session;
   final HeaterSource source;
+  final ValueListenable<LinkProblem?>? problem;
+  final ValueListenable<bool>? pinNeeded;
+  final bool held;
   final TemperatureUnit unit;
   final VoidCallback onTap;
 
@@ -100,6 +120,7 @@ class _HeaterCard extends StatelessWidget {
     final t = tokensOf(context);
     return _Follow(
       session: session,
+      also: [?problem, ?pinNeeded],
       builder: (context) {
         final link = session.link;
         final view = HeaterView(
@@ -107,6 +128,9 @@ class _HeaterCard extends StatelessWidget {
           capabilities: session.capabilities,
           unit: unit,
           link: link,
+          problem: problem?.value,
+          pinNeeded: pinNeeded?.value ?? false,
+          held: held,
         );
         final look = view.look;
         final connection = source.label(link);
@@ -209,20 +233,29 @@ class _HeaterCard extends StatelessWidget {
   }
 }
 
-/// Builds again whenever the heater's reading or its link changes.
+/// Builds again whenever the heater's reading or its link changes, or
+/// one of [also] does.
 class _Follow extends StatelessWidget {
-  const _Follow({required this.session, required this.builder});
+  const _Follow({
+    required this.session,
+    required this.builder,
+    this.also = const [],
+  });
 
   final HeaterSession session;
+  final List<Listenable> also;
   final WidgetBuilder builder;
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<HeaterLink>(
-      stream: session.linkChanges,
-      builder: (context, _) => StreamBuilder<HeaterState>(
-        stream: session.states,
-        builder: (context, _) => builder(context),
+    return ListenableBuilder(
+      listenable: Listenable.merge(also),
+      builder: (context, _) => StreamBuilder<HeaterLink>(
+        stream: session.linkChanges,
+        builder: (context, _) => StreamBuilder<HeaterState>(
+          stream: session.states,
+          builder: (context, _) => builder(context),
+        ),
       ),
     );
   }

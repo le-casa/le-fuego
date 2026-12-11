@@ -127,9 +127,15 @@ void main() {
             expect(rects['slider']!.height, 64, reason: reason);
             expect(rects['zone-header']!.top, safe.top, reason: reason);
             expect(rects['slider']!.bottom, safe.bottom, reason: reason);
-            for (final rect in rects.values) {
+            for (final MapEntry(:key, value: rect) in rects.entries) {
               expect(rect.left, content.left, reason: reason);
-              expect(rect.right, content.right, reason: reason);
+              // The cabin zone runs 12 px on into the margin, where the
+              // scale is drawn and dragged.
+              expect(
+                rect.right,
+                content.right + (key == 'zone-cabin' ? 12 : 0),
+                reason: '$key: $reason',
+              );
             }
 
             // No layout movement.
@@ -335,9 +341,10 @@ void main() {
       rectOf(tester, 'zone-status'),
       const Rect.fromLTWH(20, 110, 350, 109),
     );
+    // The cabin zone runs 12 px on into the right margin, for the scale.
     expect(
       rectOf(tester, 'zone-cabin'),
-      const Rect.fromLTWH(20, 231, 350, 451),
+      const Rect.fromLTWH(20, 231, 350 + 12, 451),
     );
     expect(
       rectOf(tester, 'zone-readings'),

@@ -136,6 +136,17 @@ class TapeSpec {
 
   bool isMajor(int v) => v % majorEvery == 0;
 
+  /// The same scale with [value] under the marker: for the moments the
+  /// tape follows a finger and sits between two whole values.
+  TapeSpec at(double value) => TapeSpec(
+    lo: lo,
+    hi: hi,
+    pitch: pitch,
+    majorEvery: majorEvery,
+    value: value,
+    cabin: cabin,
+  );
+
   /// Whether [v] carries its number. A number steps aside when the cabin
   /// marker lands on or near it: the house is drawn 16 px tall in the
   /// numbers' own column, and at less than 16 px between their centres the
@@ -176,8 +187,11 @@ class HeaterView {
     this._runTime = Duration.zero,
     this.link = HeaterLink.connected,
     this.problem,
+    this.pinNeeded = false,
+    this.held = false,
     this.heaterUnit,
     this.errorMeanings = ErrorMeanings.established,
+    this._pending,
   }) : _last = state;
 
   /// The session's last reading, current or not.
@@ -193,6 +207,19 @@ class HeaterView {
 
   /// Why the heater is not connected, when the session says.
   final LinkProblem? problem;
+
+  /// Whether the app has stopped trying because the heater did not take
+  /// its PIN, and waits for another.
+  final bool pinNeeded;
+
+  /// Whether the heater is left unconnected because as many others as the
+  /// app connects at once already are.
+  final bool held;
+
+  /// A setpoint the owner has chosen that the heater has not confirmed
+  /// yet, in the units the screen shows. It is shown in place of the
+  /// heater's own until the heater reports it, see [setpoint].
+  final int? _pending;
 
   /// The unit the heater itself counts its target in, when its driver
   /// says. A step then always moves the heater's own number, whichever
@@ -287,6 +314,9 @@ class HeaterView {
       LinkProblem.pinRefused =>
         'The heater refused the PIN. Set the one from the heater’s own '
             'controller in Settings, under PIN.',
+      _ when pinNeeded =>
+        'The heater did not let the app in. Its PIN may be wrong: set the '
+            'one from the heater’s own controller in Settings, under PIN.',
       LinkProblem.notAHeater =>
         'This device does not answer like a heater this version knows. Use '
             'the heater’s own controller.',
@@ -349,9 +379,11 @@ class HeaterView {
     return 'Heating the cabin to ${unit.show(target)} ${unit.symbol}.';
   }
 
-  /// The state in a few words, for the heater's card in the list.
+  /// The state in a few words, for the heater's card in the list. A
+  /// heater that is not connected says why, as plainly as the card allows.
   String get summary {
-    if (!connected || state.phase != RunPhase.running) return headline;
+    if (!connected) return _linkSummary;
+    if (state.phase != RunPhase.running) return headline;
     if (_mode == HeatingMode.level) {
       final level = state.heatingLevel;
       return level == null ? 'Heating' : 'Heating at level $level';
@@ -360,6 +392,24 @@ class HeaterView {
     return target == null
         ? 'Heating'
         : 'Heating to ${unit.show(target)} ${unit.symbol}';
+  }
+
+  String get _linkSummary {
+    if (link == HeaterLink.connecting) return 'Connecting';
+    if (pinNeeded) return 'PIN needed';
+    if (held) return 'Open to connect';
+    return switch (problem) {
+      LinkProblem.bluetoothOff => 'Bluetooth is off',
+      LinkProblem.bluetoothDenied => 'Bluetooth not allowed',
+      LinkProblem.bluetoothUnavailable => 'No Bluetooth',
+      LinkProblem.notAHeater => 'Not recognised',
+      LinkProblem.connectFailed => 'Can’t connect',
+      LinkProblem.lost => 'Connection lost',
+      LinkProblem.notFound ||
+      LinkProblem.noAnswer ||
+      LinkProblem.pinRefused => 'Out of reach',
+      null => 'Not connected',
+    };
   }
 
   // Cabin ----------------------------------------------------------------
@@ -387,8 +437,9 @@ class HeaterView {
         : SetpointKind.temperature;
   }
 
-  /// The setpoint as shown, or null when it is not known.
-  int? get setpoint => switch (setpointKind) {
+  /// The setpoint the heater itself reports, in the units the screen
+  /// shows, or null when it is not known.
+  int? get heaterSetpoint => switch (setpointKind) {
     SetpointKind.fanLevel => state.fanLevel,
     SetpointKind.level => state.heatingLevel,
     SetpointKind.temperature => switch (state.targetTemperature) {
@@ -397,21 +448,50 @@ class HeaterView {
     },
   };
 
+  /// A setpoint the owner chose that the heater has not confirmed yet, or
+  /// null when there is none. Only while the setpoint can be changed.
+  int? get pending => canStep ? _pending : null;
+
+  /// The setpoint as shown: the value on its way to the heater while there
+  /// is one, the heater's own otherwise, or null when it is not known.
+  int? get setpoint => pending ?? heaterSetpoint;
+
   String get setpointSpoken {
     final v = setpoint;
     final label = setpointKind.label;
     if (v == null) return '$label: not known';
-    return setpointKind == SetpointKind.temperature
+    final value = setpointKind == SetpointKind.temperature
         ? '$label $v ${unit.symbol}'
         : '$label $v';
+    return pending == null ? value : '$value, not confirmed yet';
   }
 
-  /// Whether the arrows do anything, so that a tap on them is never
-  /// something the heater then turns down: the controls are not locked,
-  /// the value is known, the heater says what range it accepts, and for a
-  /// heating setpoint the heater reports being in the mode that setpoint
-  /// belongs to. A heater that cannot be told a fan level has no fan level
-  /// range, and its arrows stay grey in fan only.
+  /// What the scale is called for a screen reader, and the value on it.
+  String get scaleSpoken => switch (setpointKind) {
+    SetpointKind.temperature => 'Target temperature',
+    SetpointKind.level => 'Heating level',
+    SetpointKind.fanLevel => 'Fan level',
+  };
+
+  /// The setpoint as a screen reader says it on the scale: as it is, or
+  /// one step up ([delta] 1) or down ([delta] -1) from there.
+  String scaleValueSpoken([int delta = 0]) {
+    final shown = setpoint;
+    final v = shown == null || delta == 0
+        ? shown
+        : (stepFrom(shown, delta) ?? shown);
+    if (v == null) return 'not known';
+    return setpointKind == SetpointKind.temperature
+        ? '$v ${unit.symbol}'
+        : '$v';
+  }
+
+  /// Whether the arrows and the scale do anything, so that a gesture on
+  /// them is never something the heater then turns down: the controls are
+  /// not locked, the value is known, the heater says what range it
+  /// accepts, and for a heating setpoint the heater reports being in the
+  /// mode that setpoint belongs to. A heater that cannot be told a fan
+  /// level has no fan level range, and its arrows stay grey in fan only.
   bool get canStep =>
       !controlsLocked &&
       switch (setpointKind) {
@@ -435,40 +515,112 @@ class HeaterView {
       capabilities.heatingModes.length == 2 &&
       state.heatingMode != null;
 
-  /// The command that moves the setpoint one step up ([delta] 1) or down
-  /// ([delta] -1), or null when it is already at that end of its range.
-  ///
-  /// A temperature steps by one whole degree of [unit], and is sent in
-  /// Celsius, held inside the heater's range. When the heater counts in
-  /// the other unit ([heaterUnit]) and one shown degree would round back
-  /// to the number the heater already has, the step is one of the heater's
-  /// own degrees instead, so an arrow never does nothing.
-  HeaterCommand? step(int delta) {
+  /// The lowest and highest setpoint the heater's capabilities allow, in
+  /// the units the screen shows, or null when the setpoint cannot be
+  /// changed now. A temperature range is the heater's range in whole
+  /// degrees of [unit].
+  ({int min, int max})? get setpointRange {
     if (!canStep) return null;
     switch (setpointKind) {
       case SetpointKind.fanLevel:
         final range = capabilities.fanLevelRange!;
-        final next = (state.fanLevel! + delta).clamp(range.min, range.max);
-        return next == state.fanLevel ? null : SetFanLevel(next);
+        return (min: range.min, max: range.max);
       case SetpointKind.level:
         final range = capabilities.levelRange!;
-        final next = (state.heatingLevel! + delta).clamp(range.min, range.max);
-        return next == state.heatingLevel ? null : SetHeatingLevel(next);
+        return (min: range.min, max: range.max);
       case SetpointKind.temperature:
         final range = capabilities.targetTemperatureRange!;
-        final current = state.targetTemperature!;
-        var wanted = unit.toCelsius(unit.show(current) + delta);
-        final own = heaterUnit;
-        if (own != null && own != unit) {
-          final has = own.show(current);
-          final gets = own.show(wanted);
-          wanted = own.toCelsius(gets == has ? has + delta : gets);
-        }
-        final next = wanted.clamp(range.min, range.max).toDouble();
-        final counts = own ?? unit;
-        if (counts.show(next) == counts.show(current)) return null;
-        return SetTargetTemperature(next);
+        return (min: unit.show(range.min), max: unit.show(range.max));
     }
+  }
+
+  /// The unit the heater counts its target in: its own when the driver
+  /// says, the app's otherwise.
+  TemperatureUnit get _counts => heaterUnit ?? unit;
+
+  /// The shown setpoint one step up ([delta] 1) or down ([delta] -1) from
+  /// [from], held inside the heater's range, or null when the setpoint
+  /// cannot be changed now.
+  ///
+  /// A step is one whole unit of what the screen shows: a degree of
+  /// [unit], or a level. When the heater counts in the other unit
+  /// ([heaterUnit]) and one shown degree from the heater's own value would
+  /// round back to the number the heater already has, the step is one of
+  /// the heater's own degrees instead, so an arrow never does nothing.
+  int? stepFrom(int from, int delta) {
+    final range = setpointRange;
+    if (range == null) return null;
+    var next = (from + delta).clamp(range.min, range.max);
+    if (setpointKind == SetpointKind.temperature && from == heaterSetpoint) {
+      final own = _counts;
+      if (own != unit) {
+        final limits = capabilities.targetTemperatureRange!;
+        final has = own.show(state.targetTemperature!);
+        if (own.show(unit.toCelsius(next)) == has) {
+          final gets = (has + delta).clamp(
+            own.show(limits.min),
+            own.show(limits.max),
+          );
+          next = unit.show(own.toCelsius(gets));
+        }
+      }
+    }
+    return next;
+  }
+
+  /// The command that sets the setpoint to [value], given in the units
+  /// the screen shows, or null when the heater already has it or the
+  /// setpoint cannot be changed now.
+  ///
+  /// The command carries the value itself, not a step, so one command
+  /// takes the heater to it from wherever it is. A temperature is sent in
+  /// Celsius, as the whole degree of the heater's own unit nearest to
+  /// [value], held inside the heater's range.
+  HeaterCommand? commandFor(int value) {
+    final limits = setpointRange;
+    if (limits == null) return null;
+    final wanted = value.clamp(limits.min, limits.max);
+    switch (setpointKind) {
+      case SetpointKind.fanLevel:
+        return wanted == state.fanLevel ? null : SetFanLevel(wanted);
+      case SetpointKind.level:
+        return wanted == state.heatingLevel ? null : SetHeatingLevel(wanted);
+      case SetpointKind.temperature:
+        final range = capabilities.targetTemperatureRange!;
+        final own = _counts;
+        final gets = own.show(unit.toCelsius(wanted));
+        if (gets == own.show(state.targetTemperature!)) return null;
+        return SetTargetTemperature(
+          own.toCelsius(gets).clamp(range.min, range.max).toDouble(),
+        );
+    }
+  }
+
+  /// Whether the heater reports the setpoint that [commandFor] of [value]
+  /// asked for. A temperature is compared in the heater's own unit: the
+  /// heater rounds to it, so the shown number may come back one off.
+  bool confirms(int value) {
+    if (!canStep) return false;
+    switch (setpointKind) {
+      case SetpointKind.fanLevel:
+        return state.fanLevel == value;
+      case SetpointKind.level:
+        return state.heatingLevel == value;
+      case SetpointKind.temperature:
+        final own = _counts;
+        return own.show(state.targetTemperature!) ==
+            own.show(unit.toCelsius(value));
+    }
+  }
+
+  /// The command that moves the setpoint one step up ([delta] 1) or down
+  /// ([delta] -1) from the heater's own value, or null when it is already
+  /// at that end of its range. See [stepFrom] and [commandFor].
+  HeaterCommand? step(int delta) {
+    final from = heaterSetpoint;
+    if (from == null) return null;
+    final next = stepFrom(from, delta);
+    return next == null ? null : commandFor(next);
   }
 
   // Tape -----------------------------------------------------------------

@@ -40,6 +40,15 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 Future<void> _settings(WidgetTester tester) =>
     _tap(tester, find.bySemanticsLabel('Settings'));
 
+/// From a heater's screen to the PIN screen of the simulated heater that
+/// turns the usual PIN down.
+Future<void> _pinNeeded(WidgetTester tester) async {
+  await _tap(tester, find.bySemanticsLabel('Add a heater'));
+  await _tap(tester, find.text('SIM-HEATER-2'));
+  await tester.pump(AppModel.simulatedConnect);
+  await settle(tester);
+}
+
 /// Every new screen, as the tests and the screenshots open it.
 final List<ScreenCase> screenCases = [
   ScreenCase('welcome', open: (tester, model) async {}),
@@ -57,12 +66,26 @@ final List<ScreenCase> screenCases = [
       await _tap(tester, find.text('Allow Bluetooth'));
     },
   ),
+  // A found heater being connected with the usual PIN.
   ScreenCase(
-    'pin',
+    'connecting',
     heaters: const [savedDemo],
     open: (tester, model) async {
       await _tap(tester, find.bySemanticsLabel('Add a heater'));
       await _tap(tester, find.text('SIM-HEATER-1'));
+    },
+  ),
+  // The PIN screen as it comes up when the usual PIN was not taken.
+  ScreenCase(
+    'pin-needed',
+    heaters: const [savedDemo],
+    open: (tester, model) => _pinNeeded(tester),
+  ),
+  ScreenCase(
+    'pin',
+    heaters: const [savedDemo],
+    open: (tester, model) async {
+      await _pinNeeded(tester);
       for (final digit in ['4', '8']) {
         await tester.tap(find.bySemanticsLabel(digit));
         await tester.pump();

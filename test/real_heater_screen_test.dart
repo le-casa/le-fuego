@@ -248,7 +248,9 @@ void main() {
       await pumpHeaterScreen(tester, session, source: HeaterSource.real);
       expect(find.text('SET TO'), findsOneWidget);
       await tester.tap(semantics('Raise'));
+      await tester.pump(const Duration(milliseconds: 650));
       expect(session.sent, const [SetTargetTemperature(26)]);
+      await tester.pump(const Duration(seconds: 12));
     });
 
     testWidgets('level mode: the arrows set the level, never a target', (
@@ -264,7 +266,9 @@ void main() {
       await pumpHeaterScreen(tester, session, source: HeaterSource.real);
       expect(find.text('LEVEL'), findsOneWidget);
       await tester.tap(semantics('Lower'));
+      await tester.pump(const Duration(milliseconds: 650));
       expect(session.sent, const [SetHeatingLevel(4)]);
+      await tester.pump(const Duration(seconds: 12));
     });
 
     testWidgets('a heater that does not say which mode it is in gets no '
@@ -402,6 +406,7 @@ void main() {
         'for a developer',
       );
       await tester.tap(semantics('Raise'));
+      await tester.pump(const Duration(milliseconds: 650));
       await tester.pump();
       expect(
         sentenceText(tester),

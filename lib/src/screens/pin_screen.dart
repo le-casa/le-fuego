@@ -9,9 +9,12 @@ import '../ui/kit.dart';
 
 /// The heater's 4-digit PIN, typed on a keypad of the app's own.
 ///
-/// Used twice: before a found heater is added, and from Settings to change
-/// the PIN of a saved one. The button under the keypad comes alive once
-/// four digits are in.
+/// The button under the keypad comes alive once four digits are in.
+///
+/// Used three ways: before a found heater is added, when the PIN to try
+/// first was not taken or there was none; for a saved heater that has
+/// stopped taking its PIN; and from Settings to change the PIN of a saved
+/// one.
 ///
 /// For a real heater the PIN is checked with the heater before anything is
 /// kept. While that runs the screen says so and the keypad rests; if the
@@ -27,6 +30,7 @@ class PinScreen extends StatefulWidget {
     required this.onDone,
     this.backLabel = 'Back',
     this.monoTitle = false,
+    this.initial,
     this.checking = const PinNotice(
       'Connecting',
       'Signing in to the heater. Stay within a few metres.',
@@ -50,6 +54,11 @@ class PinScreen extends StatefulWidget {
   /// answer may take as long as connecting to the heater does.
   final FutureOr<PinNotice?> Function(String pin) onDone;
 
+  /// What the status says when the screen opens, until a digit is typed:
+  /// why the PIN is being asked for, when a PIN that was tried before was
+  /// not taken. Without one it is "Heater PIN" and [body].
+  final PinNotice? initial;
+
   /// What the status says while [onDone] is working.
   final PinNotice checking;
 
@@ -67,7 +76,7 @@ class _PinScreenState extends State<PinScreen> {
   bool _checking = false;
 
   /// Why the last PIN was not taken, until another digit is typed.
-  PinNotice? _refused;
+  late PinNotice? _refused = widget.initial;
 
   void _type(String digit) {
     if (_checking || _pin.length >= PinScreen.length) return;
