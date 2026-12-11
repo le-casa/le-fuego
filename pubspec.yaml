@@ -11,15 +11,11 @@ dependencies:
   flutter:
     sdk: flutter
 
-  # The heater protocol library, shared with Le'Casa. Pinned to the commit
-  # of its pull request 7 (the PIN to try first, and "PIN accepted"), which
-  # stays fetchable whether or not that branch is kept. Once that pull
-  # request is merged, put `ref: main` back and run
-  # `flutter pub upgrade aio_cdh_dart`.
+  # The heater protocol library, shared with Le'Casa.
   aio_cdh_dart:
     git:
       url: https://github.com/le-casa/aio_cdh_dart.git
-      ref: 72a0e9f97bf8e66d02f9aa6f40813799edf558f0
+      ref: main
   shared_preferences: ^2.5.6
   url_launcher: ^6.3.3
   # The Bluetooth plugin, MIT, the one Le'Casa uses. Only

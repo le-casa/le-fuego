@@ -5,8 +5,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "72a0e9f97bf8e66d02f9aa6f40813799edf558f0"
-      resolved-ref: "72a0e9f97bf8e66d02f9aa6f40813799edf558f0"
+      ref: main
+      resolved-ref: "222ae7c85baf71f267dbfbbf39cc779f7522e985"
       url: "https://github.com/le-casa/aio_cdh_dart.git"
     source: git
     version: "0.0.1"
