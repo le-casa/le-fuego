@@ -5,8 +5,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: hcalory-restart-hold-off
-      resolved-ref: "1a7445bc15d274fc588dc5c833d0043265e9a98f"
+      ref: main
+      resolved-ref: "27550eac960aff51b12b745d81ff50c54420beb3"
       url: "https://github.com/le-casa/aio_cdh_dart.git"
     source: git
     version: "0.0.1"
