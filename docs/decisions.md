@@ -231,8 +231,23 @@ defaults.
   the code the heater sent, and the sentence opens "Fault code E03." and
   says what it may mean, as a lead that is not confirmed for this heater.
   A possible carbon monoxide alarm says to get fresh air all the same.
-  Hcalory is such a heater: the library knows the codes E01 to E11 from
-  another project, not what each means, and no fault has been captured.
+  No heater this version knows is such a heater; the wording stays for a
+  family whose codes are known and their meanings are not.
+- **Hcalory's faults are established** (2026-12-11): the library's
+  meanings are the maker's own table from its manual, and E08 has been
+  seen on a heater, whose controller showed E08 while it sent code 8, a
+  flame-out. So a real E08 is "Error 08" and "Flame went out." Codes 1
+  and 2 are a supply voltage out of range, either way.
+- **A fault with no code** is "Error" with no number, and says the heater
+  gave no code, however well the heater's codes are known: there is
+  nothing to name and nothing to look up.
+- **In a fault a real heater reports no mode, level or target.** The set
+  value is then two dashes, the arrows are grey, and nothing the heater
+  was set to before stays on the screen.
+- **No setpoint known, no marker on the scale** (2026-12-11). The scale
+  then rests at its middle, and a marker there would point at a number
+  nobody set. This holds in a fault and wherever else the setpoint is
+  not known: off with no target, an unknown state, not connected.
 - **Slider:** two handles in one track. The flame handle rests at the
   left and slides right to start heating; the fan handle rests at the
   right and slides left for air only. Sliding a handle back to its own

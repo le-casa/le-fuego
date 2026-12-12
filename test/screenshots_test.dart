@@ -184,10 +184,11 @@ final _realShots = <(String, HeaterLink, LinkProblem?, HeaterState)>[
       bodyTemperature: 60,
       supplyVoltage: 25,
       altitude: 970,
+      // The fault a heater has been seen in: no mode, level or target.
       error: HeaterError(
-        category: HeaterErrorCategory.overheat,
-        rawCode: 3,
-        displayCode: 'E03',
+        category: HeaterErrorCategory.flameOut,
+        rawCode: 8,
+        displayCode: 'E08',
       ),
     ),
   ),
@@ -232,7 +233,7 @@ Future<void> _pumpReal(
     boundaryKey: boundary,
     source: HeaterSource.real,
     problem: problem,
-    errorMeanings: ErrorMeanings.unconfirmed,
+    errorMeanings: hcalory.errorMeanings,
     // Seen already running: when it started is not known.
     clock: RunClock(state.phase),
   );
@@ -394,11 +395,20 @@ Future<void> _pumpPending(
 /// at.
 const _docsPhone = Phone('docs', Size(402, 874), top: 62, bottom: 34);
 
-HeaterError _error(HeaterErrorCategory category) => HeaterError(
-  category: category,
-  rawCode: category.index + 1,
-  displayCode: 'E${(category.index + 1).toString().padLeft(2, '0')}',
-);
+/// The fault in a picture, with the number an Hcalory heater gives that
+/// kind of fault.
+HeaterError _error(HeaterErrorCategory category) {
+  final number = switch (category) {
+    HeaterErrorCategory.flameOut => 8,
+    HeaterErrorCategory.sensor => 9,
+    _ => throw ArgumentError('No picture shows a ${category.name} fault'),
+  };
+  return HeaterError(
+    category: category,
+    rawCode: number,
+    displayCode: 'E${number.toString().padLeft(2, '0')}',
+  );
+}
 
 /// Writes what is drawn under [boundary] to [path], at three pixels to
 /// the point.
