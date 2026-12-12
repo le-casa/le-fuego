@@ -4,8 +4,9 @@ import 'package:aio_cdh_dart/aio_cdh_dart.dart';
 /// on the headline steps through them.
 ///
 /// Debug builds and LEFUEGO_DEV builds only: nothing refers to this list in
-/// a plain release build, so it is left out of one. The codes are made up for the demo and belong to no
-/// real heater.
+/// a plain release build, so it is left out of one. The first four are
+/// numbered as an Hcalory heater numbers those faults; the last is a code
+/// no heater has.
 const List<HeaterError> debugSampleFaults = [
   HeaterError(
     category: HeaterErrorCategory.flameOut,
@@ -18,7 +19,7 @@ const List<HeaterError> debugSampleFaults = [
     displayCode: 'E09',
   ),
   HeaterError(
-    category: HeaterErrorCategory.voltageLow,
+    category: HeaterErrorCategory.voltage,
     rawCode: 1,
     displayCode: 'E01',
   ),

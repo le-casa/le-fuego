@@ -915,7 +915,10 @@ class _CabinZone extends StatelessWidget {
                   duration: const Duration(milliseconds: 300),
                   curve: Curves.ease,
                   decoration: BoxDecoration(
-                    color: accent,
+                    // With no setpoint known there is nothing to mark.
+                    color: view.setpointKnown
+                        ? accent
+                        : accent.withValues(alpha: 0),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),

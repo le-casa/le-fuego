@@ -997,28 +997,37 @@ void main() {
       expect(rig.commands, [commandHex(buttonOffVector)]);
     });
 
-    testWidgets('a fault shows the code the heater sent, carefully', (
+    testWidgets('a fault shows the code the heater sent and what it means', (
       tester,
     ) async {
-      // No fault has been captured. The library reads a state byte with a
-      // high half of f as a fault with its code in byte 22, from a source;
-      // this is a captured frame with those two bytes changed.
-      final rig = Rig();
+      // The captured frames: heating at level 1, then the fault the
+      // heater's own controller showed as E08.
+      final rig = Rig(status: gearLevel1BeforeFault);
       await rig.start(tester, saved: [savedReal]);
       await tester.pump(const Duration(seconds: 1));
-      rig.heater.link!.notify(
-        withByte(statusHex(heating25C), {20: 0xF0, 22: 0x03}),
-      );
-      rig.heater.keepsTalking = false;
+      expect(find.text('Heating'), findsOneWidget);
+      expect(semantics('Level 1'), findsOneWidget);
+      rig.heater.push(faultE08);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text('Error 03'), findsOneWidget);
-      expect(sentenceText(tester), startsWith('Fault code E03. It may mean'));
-      expect(sentenceText(tester), contains('not confirmed for this heater'));
+      expect(find.text('Error 08'), findsOneWidget);
+      expect(
+        sentenceText(tester),
+        'Flame went out. The heater stopped. Check there is fuel in the '
+        'tank, then try again.',
+      );
+      // The frame does not say what the heater was set to, and the level
+      // it ran at before is not kept on the screen.
+      expect(semantics('Set to: not known'), findsOneWidget);
+      expect(semantics('Level 1'), findsNothing);
+      // The readings are the fault frame's own.
+      expect(semantics('Cabin: 26 °C'), findsOneWidget);
+      expect(semantics('Heater body: 10 °C'), findsOneWidget);
       // As after any fault: both handles at rest, the flame to try again.
       expect(slider(tester).engaged, SliderEngaged.none);
       expect(slider(tester).locked, isFalse);
       expect(semantics('Try heating again'), findsOneWidget);
+      // Arriving in a fault sends the heater nothing.
       expect(rig.commands, isEmpty);
     });
 

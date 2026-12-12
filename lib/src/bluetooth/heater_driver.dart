@@ -161,9 +161,12 @@ class HeaterDriver {
     ),
     defaultPin: HcalorySession.defaultPin,
     capabilities: HcalorySession.heaterCapabilities,
-    // The library's notes: the codes E01 to E11 are known, what each one
-    // means is not, and no fault has been captured on a heater.
-    errorMeanings: ErrorMeanings.unconfirmed,
+    // The library's meanings for E01 to E10 are the maker's own table,
+    // from its manual, and E08 has been seen on a heater: its controller
+    // showed E08 while the heater sent code 8, a flame-out. E11, a carbon
+    // monoxide alarm, is from another project's source alone; taking it
+    // at its word is the careful reading.
+    errorMeanings: ErrorMeanings.established,
     score: _scoreHcalory,
     open: _openHcalory,
     countsInFahrenheit: _hcaloryCountsInFahrenheit,

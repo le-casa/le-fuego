@@ -9,9 +9,10 @@ typedef ErrorCopy = ({String name, String advice});
 /// The number a heater shows is never used to pick the wording: the same
 /// number means different faults in different protocol families.
 ///
-/// Draft wording. The first ten entries are the prototype's. Carbon
-/// monoxide and the unknown fault have no entry in the prototype, so those
-/// two were written for the app and still need a review.
+/// Draft wording. Ten entries are the prototype's. A supply voltage out
+/// of range either way, carbon monoxide and the unknown fault have no
+/// entry in the prototype, so those three were written for the app and
+/// still need a review.
 ErrorCopy errorCopyFor(HeaterErrorCategory category) {
   return switch (category) {
     HeaterErrorCategory.voltageLow => (
@@ -21,6 +22,10 @@ ErrorCopy errorCopyFor(HeaterErrorCategory category) {
     HeaterErrorCategory.voltageHigh => (
       name: 'Supply voltage too high.',
       advice: 'Check the charger or alternator output, then try again.',
+    ),
+    HeaterErrorCategory.voltage => (
+      name: 'Supply voltage out of range.',
+      advice: 'Check the battery and its charging voltage, then try again.',
     ),
     HeaterErrorCategory.glowPlug => (
       name: 'Glow plug fault.',
@@ -85,6 +90,16 @@ ErrorCopy errorCopyFor(HeaterErrorCategory category) {
   };
 }
 
+/// What to say about a fault the heater gave no code for. There is no
+/// kind of fault to name and no number to look up, however well the
+/// heater's codes are known.
+const ErrorCopy noCodeErrorCopy = (
+  name: 'Fault reported.',
+  advice:
+      'The heater gave no code. Check its own display and manual '
+      'before trying again.',
+);
+
 /// The name and advice for a fault on a heater whose codes are reported
 /// but not established: the code is said as the heater gave it, and what
 /// it might mean is said as a lead, never as a fact.
@@ -93,18 +108,12 @@ ErrorCopy errorCopyFor(HeaterErrorCategory category) {
 /// that what each means is not confirmed, so the category is only good
 /// for a "may".
 ErrorCopy unconfirmedErrorCopy(HeaterError? error) {
-  if (error == null) {
-    return (
-      name: 'Fault reported.',
-      advice:
-          'The heater gave no code. Check its own display and manual '
-          'before trying again.',
-    );
-  }
+  if (error == null) return noCodeErrorCopy;
   final name = 'Fault code ${error.displayCode}.';
   final may = switch (error.category) {
     HeaterErrorCategory.voltageLow => 'a low supply voltage',
     HeaterErrorCategory.voltageHigh => 'a high supply voltage',
+    HeaterErrorCategory.voltage => 'a supply voltage out of range',
     HeaterErrorCategory.glowPlug => 'a glow plug fault',
     HeaterErrorCategory.fuelPump => 'a fuel pump fault',
     HeaterErrorCategory.overheat => 'overheating',

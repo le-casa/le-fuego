@@ -15,7 +15,7 @@ dependencies:
   aio_cdh_dart:
     git:
       url: https://github.com/le-casa/aio_cdh_dart.git
-      ref: main
+      ref: hcalory-fault-e08
   shared_preferences: ^2.5.6
   url_launcher: ^6.3.3
   # The Bluetooth plugin, MIT, the one Le'Casa uses. Only

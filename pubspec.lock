@@ -5,8 +5,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: main
-      resolved-ref: "222ae7c85baf71f267dbfbbf39cc779f7522e985"
+      ref: hcalory-fault-e08
+      resolved-ref: f6ab19258b2e796b81ac56b5feb0bedd69a84e3c
       url: "https://github.com/le-casa/aio_cdh_dart.git"
     source: git
     version: "0.0.1"

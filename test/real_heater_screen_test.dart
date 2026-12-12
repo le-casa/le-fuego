@@ -8,8 +8,10 @@ import 'package:lefuego/src/heater/error_copy.dart';
 import 'package:lefuego/src/heater/heater_screen.dart';
 import 'package:lefuego/src/heater/heater_view.dart';
 import 'package:lefuego/src/heater/slide_control.dart';
+import 'package:lefuego/src/heater/tape_scale.dart';
 import 'package:lefuego/src/theme/tokens.dart';
 
+import 'support/bluetooth.dart';
 import 'support/harness.dart';
 
 Finder semantics(String label) => find.bySemanticsLabel(label);
@@ -22,6 +24,24 @@ const zones = ['zone-header', 'zone-status', 'zone-cabin', 'zone-readings'];
 /// What an Hcalory heater can be asked to do, as its driver says: levels,
 /// targets and fan only, but no fan level.
 const HeaterCapabilities hcaloryCan = HcalorySession.heaterCapabilities;
+
+/// The fault as the heater sent it: the first captured fault frame, read
+/// by the Hcalory driver.
+HeaterState capturedFault() => hcaloryReading(statusHex(faultE08));
+
+/// A fault whose frame gives no code. Never captured: the captured fault
+/// with byte 21, the code, at 0.
+HeaterState faultWithNoCode() =>
+    hcaloryReading(withByte(statusHex(faultE08), {21: 0x00}));
+
+/// The colour the scale's marker is drawn in. Fully clear when there is
+/// no setpoint to mark.
+Color markerColor(WidgetTester tester) {
+  final marker = tester.widget<AnimatedContainer>(
+    find.byKey(const ValueKey('setpoint-marker')),
+  );
+  return (marker.decoration! as BoxDecoration).color!;
+}
 
 /// A fault as an Hcalory heater would report it: `E` and two digits.
 HeaterError code(int number, HeaterErrorCategory category) => HeaterError(
@@ -91,6 +111,8 @@ void main() {
         expect(semantics('Cabin: no reading'), findsOneWidget);
         expect(semantics('Set to: not known'), findsOneWidget);
         expect(find.text('--'), findsNWidgets(4));
+        // And no marker on the scale, which has no setpoint to mark.
+        expect(markerColor(tester).a, 0);
         expect(find.textContaining('13.1'), findsNothing);
         // The plain background, not the heating wash.
         final t = LeFuegoTokens.light;
@@ -567,6 +589,222 @@ void main() {
     });
   });
 
+  group('a fault as the heater sent it', () {
+    test('the Hcalory driver stands by what its codes mean', () {
+      expect(hcalory.errorMeanings, ErrorMeanings.established);
+    });
+
+    test('the captured frame is a fault E08 with nothing set', () {
+      final state = capturedFault();
+      expect(state.phase, RunPhase.fault);
+      expect(
+        state.error,
+        const HeaterError(
+          category: HeaterErrorCategory.flameOut,
+          rawCode: 8,
+          displayCode: 'E08',
+        ),
+      );
+      expect(state.heatingMode, isNull);
+      expect(state.heatingLevel, isNull);
+      expect(state.targetTemperature, isNull);
+      expect(state.fanLevel, isNull);
+      // The readings are there as usual.
+      expect(state.cabinTemperature, 26);
+      expect(state.bodyTemperature, 10);
+      expect(state.supplyVoltage, 25);
+      expect(state.altitude, 1080);
+    });
+
+    testWidgets('E08: "Error 08", the flame went out, and no setpoint', (
+      tester,
+    ) async {
+      final session = realStub(capturedFault());
+      await pumpHeaterScreen(
+        tester,
+        session,
+        source: HeaterSource.real,
+        errorMeanings: hcalory.errorMeanings,
+      );
+      expect(find.text('Error 08'), findsOneWidget);
+      expect(
+        sentenceText(tester),
+        'Flame went out. The heater stopped. Check there is fuel in the '
+        'tank, then try again.',
+      );
+      expect(sentenceText(tester), isNot(contains('may')));
+      expect(sentenceText(tester), isNot(contains('not confirmed')));
+      final t = LeFuegoTokens.light;
+      expect(tester.widget<Text>(find.text('Error 08')).style!.color, t.fault);
+
+      // No setpoint: two dashes, said as not known, and nothing made up
+      // in its place. The scale rests at its middle with no marker on it.
+      expect(find.text('SET TO'), findsOneWidget);
+      expect(semantics('Set to: not known'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp(r'^(Set to|Level|Fan level) \d')),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('setpoint-pending')), findsNothing);
+      final tape = tester.widget<TapeScale>(find.byType(TapeScale)).spec;
+      expect((tape.lo, tape.hi, tape.value), (-10, 45, 17.5));
+      expect(tape.cabin, 26);
+      expect(markerColor(tester).a, 0);
+
+      // Nothing to change, so nothing is offered and nothing is sent.
+      expect(enabled(tester, 'Raise'), isFalse);
+      expect(enabled(tester, 'Lower'), isFalse);
+      await tester.tap(semantics('Raise'), warnIfMissed: false);
+      await tester.tap(semantics('Lower'), warnIfMissed: false);
+      await tester.drag(
+        find.byKey(const ValueKey('setpoint-scale')),
+        const Offset(0, 60),
+        warnIfMissed: false,
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(session.sent, isEmpty);
+
+      // The readings the fault frame carries are shown as usual.
+      expect(semantics('Cabin: 26 °C'), findsOneWidget);
+      expect(semantics('Supply: 25.0 volts'), findsOneWidget);
+      expect(semantics('Heater body: 10 °C'), findsOneWidget);
+      expect(semantics('Altitude: 1080 metres'), findsOneWidget);
+
+      // As after any fault: both handles at rest, the flame to try again,
+      // and no key of any kind added for it.
+      final control = tester.widget<SlideControl>(find.byType(SlideControl));
+      expect(control.engaged, SliderEngaged.none);
+      expect(control.locked, isFalse);
+      expect(semantics('Try heating again'), findsOneWidget);
+      expect(semantics('Run the fan only'), findsOneWidget);
+      expect(find.text('Stop'), findsNothing);
+      expectNoTextCutOff(tester, 'the captured fault');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the level it ran at does not stay on the screen', (
+      tester,
+    ) async {
+      // The last frame before the fault: heating at level 1.
+      final session = realStub(
+        hcaloryReading(statusHex(gearLevel1BeforeFault)),
+      );
+      await pumpHeaterScreen(
+        tester,
+        session,
+        source: HeaterSource.real,
+        errorMeanings: hcalory.errorMeanings,
+      );
+      expect(find.text('LEVEL'), findsOneWidget);
+      expect(semantics('Level 1'), findsOneWidget);
+      expect(markerColor(tester), LeFuegoTokens.light.heat);
+      final before = {for (final key in zones) key: rectOf(tester, key)};
+
+      // The owner asks for level 2, and the heater faults before the
+      // command has gone out.
+      await tester.tap(semantics('Raise'));
+      await tester.pump();
+      expect(semantics('Level 2, not confirmed yet'), findsOneWidget);
+      session.emit(capturedFault());
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.text('Error 08'), findsOneWidget);
+      expect(find.text('LEVEL'), findsNothing);
+      expect(semantics('Set to: not known'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'^Level')), findsNothing);
+      expect(find.byKey(const ValueKey('setpoint-pending')), findsNothing);
+      expect(markerColor(tester).a, 0);
+      // The value chosen is dropped with the fault, not sent after it.
+      await tester.pump(const Duration(seconds: 12));
+      expect(session.sent, isEmpty);
+      expect(sentenceText(tester), startsWith('Flame went out.'));
+      for (final key in zones) {
+        expect(rectOf(tester, key), before[key], reason: key);
+      }
+    });
+
+    testWidgets('a fault with no code: "Error", and no code to look up', (
+      tester,
+    ) async {
+      final state = faultWithNoCode();
+      expect(state.phase, RunPhase.fault);
+      expect(state.error, isNull);
+      final session = realStub(state);
+      await pumpHeaterScreen(
+        tester,
+        session,
+        source: HeaterSource.real,
+        errorMeanings: hcalory.errorMeanings,
+      );
+      expect(find.text('Error'), findsOneWidget);
+      expect(find.textContaining('Error 0'), findsNothing);
+      expect(
+        sentenceText(tester),
+        'Fault reported. The heater gave no code. Check its own display '
+        'and manual before trying again.',
+      );
+      expect(semantics('Set to: not known'), findsOneWidget);
+      expect(markerColor(tester).a, 0);
+      expect(semantics('Try heating again'), findsOneWidget);
+      expectNoTextCutOff(tester, 'a fault with no code');
+      expect(tester.takeException(), isNull);
+    });
+
+    test('with no code the wording is the same however sure the codes '
+        'are', () {
+      for (final meanings in ErrorMeanings.values) {
+        final view = HeaterView(
+          state: faultWithNoCode(),
+          capabilities: hcaloryCan,
+          unit: TemperatureUnit.celsius,
+          errorMeanings: meanings,
+        );
+        expect(view.headline, 'Error', reason: meanings.name);
+        expect(view.sentenceLead, 'Fault reported.', reason: meanings.name);
+        expect(view.sentence, contains('gave no code'), reason: meanings.name);
+        expect(view.sentence, isNot(contains('Look the code up')));
+      }
+    });
+
+    test('every code in the maker\'s table reads as the manual has it', () {
+      // The library's table, through its driver: the captured fault with
+      // its code byte changed. Only code 8 has been seen on a heater.
+      const leads = {
+        1: 'Supply voltage out of range.',
+        2: 'Supply voltage out of range.',
+        3: 'Glow plug fault.',
+        4: 'Fuel pump fault.',
+        5: 'Overheating.',
+        6: 'Fan motor fault.',
+        7: 'Communication fault.',
+        8: 'Flame went out.',
+        9: 'Temperature sensor fault.',
+        10: 'Failed to start.',
+        11: 'Carbon monoxide alarm.',
+        42: 'Unknown fault.',
+      };
+      for (final MapEntry(key: number, value: lead) in leads.entries) {
+        final view = HeaterView(
+          state: hcaloryReading(withByte(statusHex(faultE08), {21: number})),
+          capabilities: hcaloryCan,
+          unit: TemperatureUnit.celsius,
+          errorMeanings: hcalory.errorMeanings,
+        );
+        expect(
+          view.headline,
+          'Error ${number.toString().padLeft(2, '0')}',
+          reason: '$number',
+        );
+        expect(view.sentenceLead, lead, reason: '$number');
+      }
+      expect(
+        errorCopyFor(HeaterErrorCategory.voltage).advice,
+        'Check the battery and its charging voltage, then try again.',
+      );
+    });
+  });
+
   group('a fault whose meaning is not established', () {
     testWidgets('shows the code the heater reported, and a careful "may"', (
       tester,
@@ -648,11 +886,13 @@ void main() {
 
   group('layout', () {
     for (final phone in [Phone.iPhone12Mini, Phone.pixel3, Phone.prototype]) {
-      for (final unit in TemperatureUnit.values) {
+      for (final (unit, meanings) in [
+        for (final unit in TemperatureUnit.values)
+          for (final meanings in ErrorMeanings.values) (unit, meanings),
+      ]) {
         testWidgets('nothing moves or is cut off on ${phone.name}, '
-            '${unit.symbol}, whatever the link, the fault or the notice', (
-          tester,
-        ) async {
+            '${unit.symbol}, ${meanings.name} faults, whatever the link, '
+            'the fault or the notice', (tester) async {
           final problem = ValueNotifier<LinkProblem?>(null);
           addTearDown(problem.dispose);
           final session = realStub(sampleState(RunPhase.off));
@@ -663,7 +903,7 @@ void main() {
             unit: unit,
             source: HeaterSource.real,
             problem: problem,
-            errorMeanings: ErrorMeanings.unconfirmed,
+            errorMeanings: meanings,
           );
           Map<String, Rect> where() => {
             for (final key in [...zones, 'setpoint-cluster'])
@@ -691,7 +931,7 @@ void main() {
               await check('${phase.name}, ${mode.name}');
             }
           }
-          // Every fault, in the careful wording.
+          // Every fault, in the wording this heater gets.
           for (final category in HeaterErrorCategory.values) {
             session.emit(
               sampleState(RunPhase.fault, error: code(11, category)),
@@ -700,6 +940,19 @@ void main() {
           }
           session.emit(sampleState(RunPhase.fault));
           await check('fault with no code');
+          // A fault as the heater sends it: no mode, level or target. The
+          // captured one, every other code in its place, and none.
+          session.emit(capturedFault());
+          await check('the captured fault');
+          expect(semantics('Set to: not known'), findsOneWidget);
+          for (var number = 1; number <= 12; number++) {
+            session.emit(
+              hcaloryReading(withByte(statusHex(faultE08), {21: number})),
+            );
+            await check('a real fault, code $number');
+          }
+          session.emit(faultWithNoCode());
+          await check('a real fault with no code');
 
           // Every notice, over the longest state.
           session.emit(sampleState(RunPhase.running));

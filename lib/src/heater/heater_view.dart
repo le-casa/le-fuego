@@ -128,7 +128,8 @@ class TapeSpec {
   final int majorEvery;
 
   /// The value under the marker. The middle of the tape when the setpoint
-  /// is not known.
+  /// is not known; the marker is then not drawn, see
+  /// [HeaterView.setpointKnown].
   final double value;
 
   /// The cabin reading, marked on a temperature tape with a house.
@@ -286,13 +287,16 @@ class HeaterView {
     return _errorCopy.name;
   }
 
-  /// A heater whose codes are not established gets wording that says so.
-  ErrorCopy get _errorCopy => switch (errorMeanings) {
-    ErrorMeanings.established => errorCopyFor(
-      state.error?.category ?? HeaterErrorCategory.unknown,
-    ),
-    ErrorMeanings.unconfirmed => unconfirmedErrorCopy(state.error),
-  };
+  /// A heater whose codes are not established gets wording that says so,
+  /// and a fault that came with no code says that, whatever the heater.
+  ErrorCopy get _errorCopy {
+    final error = state.error;
+    if (error == null) return noCodeErrorCopy;
+    return switch (errorMeanings) {
+      ErrorMeanings.established => errorCopyFor(error.category),
+      ErrorMeanings.unconfirmed => unconfirmedErrorCopy(error),
+    };
+  }
 
   /// What to say while there is no reading. The heater is out of reach,
   /// not stopped, and the sentence must not suggest otherwise.
@@ -455,6 +459,11 @@ class HeaterView {
   /// The setpoint as shown: the value on its way to the heater while there
   /// is one, the heater's own otherwise, or null when it is not known.
   int? get setpoint => pending ?? heaterSetpoint;
+
+  /// Whether there is a setpoint to show. Without one the value is two
+  /// dashes and the scale has no marker: the scale then rests at its
+  /// middle, and a marker there would point at a number nobody set.
+  bool get setpointKnown => setpoint != null;
 
   String get setpointSpoken {
     final v = setpoint;

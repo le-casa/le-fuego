@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:aio_cdh_dart/aio_cdh_dart.dart';
 import 'package:lefuego/src/bluetooth/heater_driver.dart';
 import 'package:lefuego/src/bluetooth/radio.dart';
 
@@ -73,6 +74,19 @@ String commandHex(String label) =>
 String replyHex(String label) =>
     (_labelled(_commandVectors, label)['reply'] as Map)['hex'] as String;
 
+/// What the Hcalory driver reads from the status frame [hex]: the frame
+/// through the library's codec and its status reading, which is what its
+/// session does with every frame a heater sends.
+HeaterState hcaloryReading(String hex) {
+  final frame = switch (HcaloryCodec.decode(bytesOf(hex))) {
+    HcaloryAccepted(:final frame) => frame,
+    final HcaloryRejected rejected => throw StateError('$rejected'),
+  };
+  final status = HcaloryStatus.tryParse(frame);
+  if (status == null) throw StateError('Not a status frame: $hex');
+  return status.toHeaterState();
+}
+
 /// [hex] with bytes replaced and the checksum put right, for the cases no
 /// capture covers. A test that uses it says so.
 String withByte(String hex, Map<int, int> changes) {
@@ -98,6 +112,11 @@ const shutDownManual =
     'Shut-down step 1 (44) after the off button: fuel pump only, '
     'setpoint byte 0';
 const fanOnlyLevel10 = 'Fan only (C1), mode 3, fan level 10';
+const gearLevel1BeforeFault =
+    'Heating, gear mode, level 1: the last frame captured before the fault';
+const faultE08 =
+    'Fault (FF), byte 21 is 08, while the controller showed E08: first '
+    'frame captured, body at 10 C';
 const pinVector = 'PIN 0000';
 const clockVector = 'Clock: 18:40:15, Tuesday';
 const buttonOffVector = 'Button 01: off';
