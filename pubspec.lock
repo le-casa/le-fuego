@@ -6,7 +6,7 @@ packages:
     description:
       path: "."
       ref: main
-      resolved-ref: "4b427d0f47937f7c8469ea34e6ea9616a53d0ee3"
+      resolved-ref: "27550eac960aff51b12b745d81ff50c54420beb3"
       url: "https://github.com/le-casa/aio_cdh_dart.git"
     source: git
     version: "0.0.1"

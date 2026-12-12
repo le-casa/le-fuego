@@ -193,6 +193,7 @@ class HeaterView {
     this.heaterUnit,
     this.errorMeanings = ErrorMeanings.established,
     this._pending,
+    this._restartIn,
   }) : _last = state;
 
   /// The session's last reading, current or not.
@@ -230,6 +231,10 @@ class HeaterView {
   /// How sure the wording of a fault can be for this heater.
   final ErrorMeanings errorMeanings;
 
+  /// How much is left of the time the heater ignores a start after a
+  /// fault, as the app counted it from the moment it saw the fault begin.
+  final Duration? _restartIn;
+
   bool get connected => link == HeaterLink.connected;
 
   /// What the screen draws from: the reading while connected, and nothing
@@ -251,6 +256,60 @@ class HeaterView {
       (capabilities.targetTemperatureRange != null
           ? HeatingMode.temperature
           : (capabilities.levelRange != null ? HeatingMode.level : null));
+
+  // Restart hold-off -----------------------------------------------------
+
+  /// How long until the heater will take a start again, or null when
+  /// nothing is being waited for: the heater is not in a fault, the app
+  /// did not see the fault begin, no hold-off is known for the heater, or
+  /// the time is up.
+  Duration? get restartIn =>
+      connected && state.phase == RunPhase.fault ? _restartIn : null;
+
+  /// Whether the heater is in the time after a fault in which it ignores
+  /// a start. The slider is then locked, as it is while the heater cools
+  /// down after a stop, and "Try again" is not offered.
+  bool get holdingOff => restartIn != null;
+
+  /// Whether the slider offers "Try again": after a fault, once the
+  /// heater will take a start, or when nobody knows how long the fault
+  /// has lasted.
+  bool get offersRetry => look == HeaterLook.fault && !holdingOff;
+
+  /// What is left of the hold-off as minutes and seconds, `1:45`, counted
+  /// in whole seconds and rounded up, so it reads `0:01` until the moment
+  /// the slider unlocks. Empty when nothing is being waited for.
+  String get restartCount {
+    final left = restartIn;
+    if (left == null) return '';
+    final seconds = (left.inMilliseconds / 1000).ceil();
+    return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+  }
+
+  /// The sentence while the hold-off runs, in place of the fault's advice.
+  /// The count is tied to the word before it, so it never stands alone at
+  /// the start of a line.
+  String get _holdOffSentence =>
+      'Cooling down. Try again in\u00A0$restartCount.';
+
+  /// The hold-off sentence for a screen reader, or null when the sentence
+  /// is read as written. It counts in minutes, not seconds, so the status
+  /// zone is not announced afresh every second.
+  String? get sentenceSpoken {
+    final left = restartIn;
+    if (left == null || !_waitShown) return null;
+    final minutes = (left.inMilliseconds / 60000).ceil();
+    final wait = minutes <= 1
+        ? 'in under a minute'
+        : 'in about $minutes minutes';
+    return 'Cooling down. Try again $wait.';
+  }
+
+  /// Whether the sentence gives way to the countdown while the hold-off
+  /// runs. Not for a carbon monoxide alarm: its advice is to get into
+  /// fresh air, and nothing takes that off the screen.
+  bool get _waitShown =>
+      holdingOff && state.error?.category != HeaterErrorCategory.carbonMonoxide;
 
   // Status ---------------------------------------------------------------
 
@@ -365,7 +424,7 @@ class HeaterView {
       case RunPhase.unknown:
         return 'The heater reports a state this app does not know.';
       case RunPhase.fault:
-        return _errorCopy.advice;
+        return _waitShown ? _holdOffSentence : _errorCopy.advice;
     }
   }
 
@@ -734,6 +793,7 @@ class HeaterView {
   ///
   /// Both handles rest when the heater is off, after a fault, while it
   /// cools down (it is already stopping) and while it is not connected.
+  /// After a fault the flame handle offers "Try again", see [offersRetry].
   SliderEngaged get engaged {
     if (!connected) return SliderEngaged.none;
     return switch (state.phase) {
@@ -753,8 +813,11 @@ class HeaterView {
   /// While the heater cools down nothing can be changed: the slider is
   /// locked and greyed, and the arrows are grey and do nothing. The
   /// maker's app holds its controls the same way. The same goes for a
-  /// heater that is not connected: nothing can reach it.
-  bool get controlsLocked => !connected || look == HeaterLook.cooling;
+  /// heater that is not connected: nothing can reach it. And for the time
+  /// after a fault in which the heater ignores a start ([holdingOff]): a
+  /// start sent then would do nothing.
+  bool get controlsLocked =>
+      !connected || look == HeaterLook.cooling || holdingOff;
 }
 
 String _thousands(int value) {

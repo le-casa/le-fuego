@@ -10,6 +10,7 @@ import '../debug/dev_gestures.dart';
 import '../theme/system_bars.dart';
 import '../theme/tokens.dart';
 import 'dot_matrix.dart';
+import 'fault_clock.dart';
 import 'heater_icons.dart';
 import 'heater_view.dart';
 import 'run_clock.dart';
@@ -82,6 +83,37 @@ CommandNotice commandNotice(HeaterCommand command, Object error) {
   );
 }
 
+/// What to say when a start sent in a fault left the heater in the fault:
+/// it was written, and the heater did not take it up. Only for a heater
+/// whose family has a known [holdOff], the time after a fault begins in
+/// which it ignores a start.
+///
+/// When nobody saw the fault begin ([faultSeenToBegin] false), the
+/// likeliest reason is that time, and the notice says how long it is.
+/// When the app did see it begin, the slider was locked until the time
+/// was up, so that is not the reason, and the notice claims none.
+CommandNotice startNotTakenNotice(
+  Duration holdOff, {
+  required bool faultSeenToBegin,
+}) => (
+  lead: 'The heater did not start.',
+  text: faultSeenToBegin
+      ? 'Check what its own controller shows before trying again.'
+      : 'After a fault it will not start for ${aboutHowLong(holdOff)}.',
+);
+
+/// [time] in round words, as `about two minutes`: to the nearest minute
+/// from 45 seconds up, and in seconds below that.
+String aboutHowLong(Duration time) {
+  final seconds = time.inSeconds;
+  if (seconds < 45) return 'about $seconds seconds';
+  const words = ['a minute', 'two minutes', 'three minutes', 'four minutes'];
+  final minutes = (seconds / 60).round();
+  return minutes <= words.length
+      ? 'about ${words[minutes - 1]}'
+      : 'about $minutes minutes';
+}
+
 /// The main screen for one heater.
 ///
 /// Top to bottom: header, status headline and sentence, the cabin reading
@@ -103,6 +135,7 @@ class HeaterScreen extends StatefulWidget {
     this.onLead,
     this.onSettings,
     this.clock,
+    this.faults,
     this.now = DateTime.now,
     this.devGestures = devGesturesEnabled,
     this.onDebugFault,
@@ -151,8 +184,14 @@ class HeaterScreen extends StatefulWidget {
   /// Without one the screen counts on a clock of its own.
   final RunClock? clock;
 
-  /// The clock the run time is counted on, when the screen keeps its own
-  /// [RunClock].
+  /// The clock that notes when a fault began. Like [clock], it outlives
+  /// the screen when the caller keeps it, so a fault is still the same
+  /// fault after a visit to another screen. Without one the screen keeps
+  /// a clock of its own.
+  final FaultClock? faults;
+
+  /// The clock the run time and the time since a fault are counted on,
+  /// when the screen keeps its own [RunClock] and [FaultClock].
   final DateTime Function() now;
 
   /// Whether the two developer gestures below are live. They exist only
@@ -175,6 +214,7 @@ class HeaterScreen extends StatefulWidget {
 class _HeaterScreenState extends State<HeaterScreen> {
   late HeaterState _state;
   late RunClock _clock;
+  late FaultClock _faults;
   StreamSubscription<HeaterState>? _changes;
   StreamSubscription<HeaterLink>? _links;
   ValueListenable<LinkProblem?>? _problem;
@@ -192,6 +232,22 @@ class _HeaterScreenState extends State<HeaterScreen> {
   /// How long a notice stays.
   static const Duration _noticeFor = Duration(seconds: 6);
 
+  /// Wakes the screen at each whole second of a restart hold-off, so the
+  /// count turns over on time and the slider unlocks at zero.
+  Timer? _holdOffTick;
+
+  /// Waits for the heater to leave a fault after a start was sent in one.
+  Timer? _startWatch;
+
+  /// The notice shown when that wait ran out, while it is on the screen.
+  CommandNotice? _notStarted;
+
+  /// How long a heater in a fault has to take a start up before the screen
+  /// says it did not. A heater that took the on button showed a start-up
+  /// state 1.2 to 2.5 seconds later, and once only after 4.3 seconds, with
+  /// two status frames missed (the library's notes, 2026-12-11).
+  static const Duration _startWithin = Duration(seconds: 6);
+
   @override
   void initState() {
     super.initState();
@@ -203,6 +259,7 @@ class _HeaterScreenState extends State<HeaterScreen> {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.session, widget.session) ||
         !identical(oldWidget.clock, widget.clock) ||
+        !identical(oldWidget.faults, widget.faults) ||
         !identical(oldWidget.problem, widget.problem) ||
         !identical(oldWidget.pinNeeded, widget.pinNeeded)) {
       _detach();
@@ -223,6 +280,14 @@ class _HeaterScreenState extends State<HeaterScreen> {
     final session = widget.session;
     _state = session.state;
     _clock = widget.clock ?? RunClock(_state.phase, now: widget.now);
+    _faults =
+        widget.faults ??
+        FaultClock(
+          _state.phase,
+          holdOff: session.capabilities.restartHoldOff,
+          now: widget.now,
+          inSight: session.link == HeaterLink.connected,
+        );
     _setpoint = SetpointControl(
       read: _view,
       send: (command) async {
@@ -242,11 +307,18 @@ class _HeaterScreenState extends State<HeaterScreen> {
     );
     _changes = session.states.listen((next) {
       _clock.update(next.phase);
+      _faults.update(next.phase);
+      if (next.phase != RunPhase.fault) _startTakenUp();
       _syncRefresh();
       setState(() => _state = next);
       _setpoint.heaterChanged();
     });
-    _links = session.linkChanges.listen((_) {
+    _links = session.linkChanges.listen((link) {
+      if (link == HeaterLink.connected) {
+        _faults.linked(session.state.phase);
+      } else {
+        _faults.lost();
+      }
       _syncRefresh();
       setState(() => _state = session.state);
       _setpoint.heaterChanged();
@@ -269,6 +341,7 @@ class _HeaterScreenState extends State<HeaterScreen> {
     heaterUnit: widget.heaterUnit?.call(),
     errorMeanings: widget.errorMeanings,
     pending: pending,
+    restartIn: _faults.holdOffLeft,
   );
 
   void _detach() {
@@ -283,6 +356,10 @@ class _HeaterScreenState extends State<HeaterScreen> {
     _setpoint.dispose();
     _refresh?.cancel();
     _refresh = null;
+    _holdOffTick?.cancel();
+    _holdOffTick = null;
+    _startWatch?.cancel();
+    _startWatch = null;
     _noticeTimer?.cancel();
     _noticeTimer = null;
   }
@@ -302,6 +379,30 @@ class _HeaterScreenState extends State<HeaterScreen> {
       _refresh?.cancel();
       _refresh = null;
     }
+    _syncHoldOff();
+  }
+
+  /// While a restart hold-off runs, redraw at each whole second of what is
+  /// left: the count turns over, and at zero the slider unlocks and offers
+  /// "Try again". That is all the timer does. Nothing is sent when the
+  /// count ends; a start goes out only when the slider is slid.
+  void _syncHoldOff() {
+    _holdOffTick?.cancel();
+    _holdOffTick = null;
+    final left = widget.session.link == HeaterLink.connected
+        ? _faults.holdOffLeft
+        : null;
+    if (left == null) return;
+    final part = left.inMicroseconds % Duration.microsecondsPerSecond;
+    _holdOffTick = Timer(
+      part == 0 ? const Duration(seconds: 1) : Duration(microseconds: part),
+      () {
+        _holdOffTick = null;
+        if (!mounted) return;
+        setState(() {});
+        _syncHoldOff();
+      },
+    );
   }
 
   /// Sends [command] once, because the person holding the phone asked for
@@ -311,18 +412,55 @@ class _HeaterScreenState extends State<HeaterScreen> {
   /// The screen shows the heater's own state throughout, so there is
   /// nothing to undo when a command fails.
   Future<void> _send(HeaterCommand command) async {
+    // A start sent in a fault may be one the heater ignores.
+    final inFault = command is StartHeating && _view().look == HeaterLook.fault;
     try {
       await widget.session.send(command);
       _showNotice(null);
+      if (inFault) _watchStart();
     } on Object catch (e) {
       debugPrint('$command: $e');
       _showNotice(commandNotice(command, e));
     }
   }
 
+  /// A start was written to a heater in a fault. A heater ignores one for
+  /// a while after a fault begins, with no reply, and nothing it reports
+  /// says so. If it is still in the fault after [_startWithin], the screen
+  /// says the heater did not start and why that may be. The start is not
+  /// sent again: the person decides.
+  ///
+  /// Only for a heater whose family has a known hold-off. For any other
+  /// nothing is known about a start in a fault, and nothing is said.
+  void _watchStart() {
+    final holdOff = widget.session.capabilities.restartHoldOff;
+    if (holdOff == null) return;
+    _startWatch?.cancel();
+    _startWatch = Timer(_startWithin, () {
+      _startWatch = null;
+      if (!mounted || _view().look != HeaterLook.fault) return;
+      final notice = startNotTakenNotice(
+        holdOff,
+        faultSeenToBegin: _faults.elapsed != null,
+      );
+      _showNotice(notice);
+      _notStarted = notice;
+    });
+  }
+
+  /// The heater left the fault: a start sent in it was taken up, or the
+  /// fault is over some other way. Nothing is left to wait for, and a
+  /// notice that said the heater did not start is no longer true.
+  void _startTakenUp() {
+    _startWatch?.cancel();
+    _startWatch = null;
+    if (_notStarted != null) _showNotice(null);
+  }
+
   void _showNotice(CommandNotice? notice) {
     _noticeTimer?.cancel();
     _noticeTimer = null;
+    _notStarted = null;
     if (!mounted) return;
     if (notice == null && _notice == null) return;
     setState(() => _notice = notice);
@@ -412,7 +550,7 @@ class _HeaterScreenState extends State<HeaterScreen> {
                       track: look.track(t),
                       engaged: view.engaged,
                       locked: view.controlsLocked,
-                      fault: look == HeaterLook.fault,
+                      fault: view.offersRetry,
                       fanAvailable: widget.session.capabilities.ventilation,
                       onStartHeating: () =>
                           unawaited(_send(const StartHeating())),
@@ -624,6 +762,9 @@ class _Status extends StatelessWidget {
     final notice = this.notice;
     final lead = notice?.lead ?? view.sentenceLead;
     final body = notice?.text ?? view.sentence;
+    // A countdown is read out in minutes, so that a screen reader does
+    // not announce this zone again every second.
+    final spoken = notice == null ? view.sentenceSpoken : null;
     Widget headline = SizedBox(
       height: 44,
       child: Align(
@@ -682,6 +823,7 @@ class _Status extends StatelessWidget {
                   ],
                 ),
                 key: const ValueKey('status-sentence'),
+                semanticsLabel: spoken == null ? null : '$lead $spoken',
                 // A notice is set in the ink colour, so it is seen to be
                 // something else than the usual sentence.
                 style: notice == null

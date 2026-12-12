@@ -15,6 +15,7 @@ import 'package:lefuego/src/bluetooth/heater_connector.dart';
 import 'package:lefuego/src/bluetooth/heater_driver.dart';
 import 'package:lefuego/src/bluetooth/heater_scanner.dart';
 import 'package:lefuego/src/debug/dev_gestures.dart';
+import 'package:lefuego/src/heater/fault_clock.dart';
 import 'package:lefuego/src/heater/heater_screen.dart';
 import 'package:lefuego/src/heater/heater_view.dart';
 import 'package:lefuego/src/heater/run_clock.dart';
@@ -187,6 +188,7 @@ Future<void> pumpHeaterScreen(
   ErrorMeanings errorMeanings = ErrorMeanings.established,
   String? name,
   RunClock? clock,
+  FaultClock? faults,
 }) async {
   setPhone(tester, phone, brightness: brightness);
 
@@ -206,6 +208,7 @@ Future<void> pumpHeaterScreen(
             heaterUnit: heaterUnit,
             errorMeanings: errorMeanings,
             clock: clock,
+            faults: faults,
             now: now ?? DateTime.now,
             devGestures: devGestures,
             onDebugFault: onDebugFault,
@@ -238,12 +241,13 @@ class _HostState extends State<_Host> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// The text of the sentence under the headline, bold opening included.
+/// The text of the sentence under the headline, bold opening included,
+/// with a space that does not break read as a plain one.
 String sentenceText(WidgetTester tester) {
   final text = tester.widget<Text>(
     find.byKey(const ValueKey('status-sentence')),
   );
-  return text.textSpan!.toPlainText();
+  return text.textSpan!.toPlainText().replaceAll('\u00A0', ' ');
 }
 
 /// Drags the slider handle labelled [label] by [fraction] of its travel, to
@@ -346,6 +350,7 @@ Future<AppModel> makeModel({
   Map<String, HeaterState> states = const {},
   List<Uri>? opened,
   bool simulated = false,
+  DateTime Function() now = DateTime.now,
 }) async {
   SharedPreferences.setMockInitialValues(stored);
   return AppModel(
@@ -353,6 +358,7 @@ Future<AppModel> makeModel({
     scanner: scanner,
     bluetooth: bluetooth,
     connector: connector,
+    now: now,
     openSession: simulated
         ? null
         : (heater) => StubSession(

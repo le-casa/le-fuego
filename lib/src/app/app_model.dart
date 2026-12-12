@@ -11,6 +11,7 @@ import '../bluetooth/heater_connector.dart';
 import '../bluetooth/heater_driver.dart';
 import '../bluetooth/heater_scanner.dart';
 import '../bluetooth/real_heater_session.dart';
+import '../heater/fault_clock.dart';
 import '../heater/heater_view.dart';
 import '../heater/run_clock.dart';
 import 'routes.dart';
@@ -34,8 +35,17 @@ class LiveHeater {
     this.driver,
     this.now = DateTime.now,
     this.onPinNeeded,
-  }) : clock = RunClock(session.state.phase, now: now) {
-    _changes = session.states.listen((state) => clock.update(state.phase));
+  }) : clock = RunClock(session.state.phase, now: now),
+       faults = FaultClock(
+         session.state.phase,
+         holdOff: session.capabilities.restartHoldOff,
+         now: now,
+         inSight: session.link == HeaterLink.connected,
+       ) {
+    _changes = session.states.listen((state) {
+      clock.update(state.phase);
+      faults.update(state.phase);
+    });
     _links = session.linkChanges.listen(_onLink);
     _seen = session.link == HeaterLink.connected;
     final onPinNeeded = this.onPinNeeded;
@@ -58,6 +68,11 @@ class LiveHeater {
   final VoidCallback? onPinNeeded;
 
   final RunClock clock;
+
+  /// Notes when the heater went into a fault, for the time after it in
+  /// which the heater ignores a start. It goes on through a short loss of
+  /// the link, see [FaultClock].
+  final FaultClock faults;
   late final StreamSubscription<HeaterState> _changes;
   late final StreamSubscription<HeaterLink> _links;
 
@@ -89,10 +104,12 @@ class LiveHeater {
   void _onLink(HeaterLink link) {
     switch (link) {
       case HeaterLink.connecting:
-        break;
+        faults.lost();
       case HeaterLink.lost:
+        faults.lost();
         _outSince ??= now();
       case HeaterLink.connected:
+        faults.linked(session.state.phase);
         final out = _outSince;
         _outSince = null;
         final briefly = out != null && now().difference(out) < sameRunWithin;
@@ -129,6 +146,7 @@ class AppModel extends ChangeNotifier {
     this.scanner = const NoScanner(),
     this.bluetooth = const NoBluetoothAccess(),
     this.connector = const NoConnector(),
+    this.now = DateTime.now,
     SessionOpener? openSession,
     LinkOpener? openLink,
   }) : _openSession = openSession ?? _simulatedSession,
@@ -168,6 +186,10 @@ class AppModel extends ChangeNotifier {
 
   /// Connects to a real heater.
   final HeaterConnector connector;
+
+  /// The clock the heaters' run time and the time since a fault are
+  /// counted on.
+  final DateTime Function() now;
 
   final SessionOpener _openSession;
   final LinkOpener _openLink;
@@ -220,12 +242,13 @@ class AppModel extends ChangeNotifier {
 
   LiveHeater _open(SavedHeater heater) {
     if (heater.kind != HeaterKind.real) {
-      return LiveHeater(_openSession(heater));
+      return LiveHeater(_openSession(heater), now: now);
     }
     final driver = HeaterDriver.of(heater.family);
     return LiveHeater(
       _realSession(heater.id, heater.name, driver),
       driver: driver,
+      now: now,
       onPinNeeded: () => _onPinNeeded(heater.id),
     );
   }
@@ -233,6 +256,13 @@ class AppModel extends ChangeNotifier {
   /// How long a simulated heater takes to "connect" with the usual PIN,
   /// so the Connecting screen can be seen with no hardware.
   static const Duration simulatedConnect = Duration(milliseconds: 900);
+
+  /// How long a simulated heater is taken to ignore a start after a
+  /// fault, so the countdown and the locked slider can be seen with no
+  /// heater. Much shorter than a real heater's, like its other times. The
+  /// demo heater has none: it is the one a reviewer uses, and it tries
+  /// again at once.
+  static const Duration simulatedHoldOff = Duration(seconds: 30);
 
   /// How many real heaters are connected at once. Phones differ in how
   /// many Bluetooth connections they hold, and count every app's and the
@@ -572,6 +602,7 @@ class AppModel extends ChangeNotifier {
     _live[found.id] = LiveHeater(
       session,
       driver: driver,
+      now: now,
       onPinNeeded: () => _onPinNeeded(found.id),
     );
     _saveFound(found, kind: HeaterKind.real, pin: first, family: family);
@@ -778,8 +809,20 @@ class AppModel extends ChangeNotifier {
 /// temperatures so they can be told apart in the list.
 HeaterSession _simulatedSession(SavedHeater heater) {
   final spread = heater.id.codeUnits.fold(0, (sum, unit) => sum + unit) % 9;
+  const usual = FakeHeater.defaultCapabilities;
   return FakeHeater(
     description: HeaterDescription(family: 'fake', displayName: heater.name),
+    // A simulated heater has a restart hold-off, so that state can be
+    // seen: a long press on the headline puts it in a fault.
+    capabilities: heater.kind == HeaterKind.demo
+        ? usual
+        : HeaterCapabilities(
+            levelRange: usual.levelRange,
+            targetTemperatureRange: usual.targetTemperatureRange,
+            ventilation: usual.ventilation,
+            fanLevelRange: usual.fanLevelRange,
+            restartHoldOff: AppModel.simulatedHoldOff,
+          ),
     ambientTemperature: heater.kind == HeaterKind.demo ? 12 : 7.0 + spread,
   );
 }
