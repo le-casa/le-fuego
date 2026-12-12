@@ -45,7 +45,8 @@ class SlideControl extends StatefulWidget {
   final bool locked;
 
   /// After a fault the flame handle takes the fault colour and its label
-  /// reads "Try again".
+  /// reads "Try again". Not while the heater would ignore a start: the
+  /// slider is then [locked] and reads as it does while cooling down.
   final bool fault;
 
   /// Whether the heater can run its fan alone. Without it there is no fan
@@ -179,7 +180,7 @@ class _SlideControlState extends State<SlideControl>
       _held = null;
       _pointer = null;
     });
-    _settleAt(h, at);
+    _settleAt(h, at, from: _downAt);
     _spring(h);
   }
 
@@ -192,10 +193,19 @@ class _SlideControlState extends State<SlideControl>
     _spring(h);
   }
 
-  /// Acts on a handle let go [at] that far from its own end.
-  void _settleAt(_Handle h, double at) {
+  /// Acts on a handle picked up [from] that far from its own end and let
+  /// go [at] that far from it.
+  ///
+  /// The touch itself has to carry the handle over the line. After a slide
+  /// the heater has not answered yet, so the handle springs back, and for
+  /// a moment it is still on the far side of the line. A finger that comes
+  /// down on it there and lifts has not slid it, and sends nothing: one
+  /// slide is one command.
+  void _settleAt(_Handle h, double at, {required double from}) {
     final engaged = widget.engaged;
-    if (engaged == SliderEngaged.none && at >= SlideControl.engageAt) {
+    final across = from < SlideControl.engageAt && at >= SlideControl.engageAt;
+    final back = from > SlideControl.releaseAt && at <= SlideControl.releaseAt;
+    if (engaged == SliderEngaged.none && across) {
       if (h == _Handle.heat) {
         widget.onStartHeating();
       } else {
@@ -203,11 +213,9 @@ class _SlideControlState extends State<SlideControl>
       }
     } else if (h == _Handle.heat &&
         (engaged == SliderEngaged.heat || engaged == SliderEngaged.hold) &&
-        at <= SlideControl.releaseAt) {
+        back) {
       widget.onStop();
-    } else if (h == _Handle.fan &&
-        engaged == SliderEngaged.fan &&
-        at <= SlideControl.releaseAt) {
+    } else if (h == _Handle.fan && engaged == SliderEngaged.fan && back) {
       widget.onStop();
     }
   }
@@ -215,7 +223,8 @@ class _SlideControlState extends State<SlideControl>
   /// What a screen reader's activate does: the same as a full slide.
   void _activate(_Handle h) {
     if (_off(h)) return;
-    _settleAt(h, _rest(h) == 1 ? 0 : 1);
+    final rest = _rest(h);
+    _settleAt(h, rest == 1 ? 0 : 1, from: rest);
   }
 
   String _label(_Handle h) => switch (h) {
@@ -411,6 +420,7 @@ class _SlideControlState extends State<SlideControl>
     Widget handle = Opacity(
       opacity: opacity,
       child: AnimatedContainer(
+        key: ValueKey(h == _Handle.heat ? 'heat-handle' : 'fan-handle'),
         duration: const Duration(milliseconds: 300),
         curve: Curves.ease,
         width: SlideControl._handleWidth,

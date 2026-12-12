@@ -24,6 +24,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lefuego/src/app/saved_heater.dart';
 import 'package:lefuego/src/bluetooth/heater_driver.dart';
 import 'package:lefuego/src/bluetooth/radio_bluetooth.dart';
+import 'package:lefuego/src/heater/fault_clock.dart';
 import 'package:lefuego/src/heater/heater_screen.dart';
 import 'package:lefuego/src/heater/heater_view.dart';
 import 'package:lefuego/src/heater/run_clock.dart';
@@ -391,6 +392,48 @@ Future<void> _pumpPending(
   await tester.pump(const Duration(milliseconds: 400));
 }
 
+/// A real heater's screen 30 seconds into a fault the app saw begin: the
+/// slider locked and the sentence counting down what is left of the 135
+/// seconds in which an Hcalory heater ignores a start. The reading is the
+/// library's captured first frame of such a fault.
+Future<void> _pumpHoldOff(
+  WidgetTester tester, {
+  required Phone phone,
+  required Brightness brightness,
+  required Key boundary,
+}) async {
+  final state = hcaloryReading(statusHex(faultE08AsItBegan));
+  final session = StubSession(
+    state,
+    capabilities: HcalorySession.heaterCapabilities,
+    description: const HeaterDescription(
+      family: 'hcalory',
+      displayName: heaterName,
+    ),
+  );
+  // A clock that stands still, so the picture is the same every time.
+  var now = DateTime(2026, 1, 1, 12);
+  final faults = FaultClock(
+    RunPhase.running,
+    holdOff: session.capabilities.restartHoldOff,
+    now: () => now,
+  )..update(RunPhase.fault);
+  now = now.add(const Duration(seconds: 30));
+  await pumpHeaterScreen(
+    tester,
+    session,
+    phone: phone,
+    brightness: brightness,
+    boundaryKey: boundary,
+    source: HeaterSource.real,
+    errorMeanings: hcalory.errorMeanings,
+    clock: RunClock(state.phase),
+    faults: faults,
+    now: () => now,
+  );
+  await tester.pump(const Duration(seconds: 1));
+}
+
 /// The size the heater screen's pictures in `docs/screenshots` are drawn
 /// at.
 const _docsPhone = Phone('docs', Size(402, 874), top: 62, bottom: 34);
@@ -506,6 +549,21 @@ void main() {
         tester,
         boundary,
         '$docs/heater-setpoint-pending-${brightness.name}.png',
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
+    // A fault inside the time in which the heater ignores a start.
+    for (final brightness in Brightness.values) {
+      await _pumpHoldOff(
+        tester,
+        phone: _docsPhone,
+        brightness: brightness,
+        boundary: boundary,
+      );
+      await _save(
+        tester,
+        boundary,
+        '$docs/heater-fault-hold-off-${brightness.name}.png',
       );
       await tester.pumpWidget(const SizedBox());
     }
@@ -649,6 +707,18 @@ void main() {
           tester,
           boundary,
           '$dir/render-$slug-${brightness.name}-setpoint-pending.png',
+        );
+        await tester.pumpWidget(const SizedBox());
+        await _pumpHoldOff(
+          tester,
+          phone: phone,
+          brightness: brightness,
+          boundary: boundary,
+        );
+        await _save(
+          tester,
+          boundary,
+          '$dir/render-$slug-${brightness.name}-fault-hold-off.png',
         );
         await tester.pumpWidget(const SizedBox());
       }

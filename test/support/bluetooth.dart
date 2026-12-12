@@ -117,9 +117,27 @@ const gearLevel1BeforeFault =
 const faultE08 =
     'Fault (FF), byte 21 is 08, while the controller showed E08: first '
     'frame captured, body at 10 C';
+// The frames of 2026-12-11 around a fault: the single shut-down frame
+// that came between heating and the second E08 fault, the first frame of
+// that fault, the first frame of a fault with code 10, and the first frame
+// after a fault cleared.
+const stopBeforeFaultE08 =
+    'Shut-down step 2 (45) with mode 0 and no stop sent: the one frame '
+    'between heating and the fault E08';
+const faultE08AsItBegan =
+    'Fault (FF), byte 21 is 08: first frame of a fault seen to begin, a '
+    'second after 45, body at 64 C';
+const faultE10 =
+    'Fault (FF), byte 21 is 0A (code 10): first frame, straight after '
+    'start-up step 4 (87) in a start that never lit';
+const startAfterFault =
+    'Start-up step 1 (80) straight after a fault: first frame after the '
+    'fault cleared, 1.2 s after button 02';
+
 const pinVector = 'PIN 0000';
 const clockVector = 'Clock: 18:40:15, Tuesday';
 const buttonOffVector = 'Button 01: off';
+const buttonOnVector = 'Button 02: on';
 const buttonGearVector = 'Button 07: gear mode';
 
 /// The service the captured heater advertises, in full.

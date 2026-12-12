@@ -80,8 +80,10 @@ class Rig {
     List<SavedHeater> saved = const [],
     bool withSimulated = false,
     Phone phone = Phone.prototype,
+    DateTime Function() now = DateTime.now,
   }) async {
     model = await makeModel(
+      now: now,
       stored: storedHeaters(saved),
       bluetooth: bluetooth,
       connector: bluetooth,
@@ -1003,7 +1005,11 @@ void main() {
       // The captured frames: heating at level 1, then the fault the
       // heater's own controller showed as E08.
       final rig = Rig(status: gearLevel1BeforeFault);
-      await rig.start(tester, saved: [savedReal]);
+      await rig.start(
+        tester,
+        saved: [savedReal],
+        now: () => tester.binding.clock.now(),
+      );
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Heating'), findsOneWidget);
       expect(semantics('Level 1'), findsOneWidget);
@@ -1011,10 +1017,11 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Error 08'), findsOneWidget);
+      // The app saw the fault begin, so it counts the time in which the
+      // heater ignores a start, 135 seconds for this family.
       expect(
         sentenceText(tester),
-        'Flame went out. The heater stopped. Check there is fuel in the '
-        'tank, then try again.',
+        'Flame went out. Cooling down. Try again in 2:15.',
       );
       // The frame does not say what the heater was set to, and the level
       // it ran at before is not kept on the screen.
@@ -1023,12 +1030,124 @@ void main() {
       // The readings are the fault frame's own.
       expect(semantics('Cabin: 26 °C'), findsOneWidget);
       expect(semantics('Heater body: 10 °C'), findsOneWidget);
-      // As after any fault: both handles at rest, the flame to try again.
+      // Both handles at rest, and locked until the time is up.
       expect(slider(tester).engaged, SliderEngaged.none);
+      expect(slider(tester).locked, isTrue);
+      expect(semantics('Try heating again'), findsNothing);
+
+      // Then as after any fault: the advice, and the flame to try again.
+      await tester.pump(const Duration(seconds: 135));
+      expect(find.text('Error 08'), findsOneWidget);
+      expect(
+        sentenceText(tester),
+        'Flame went out. The heater stopped. Check there is fuel in the '
+        'tank, then try again.',
+      );
       expect(slider(tester).locked, isFalse);
       expect(semantics('Try heating again'), findsOneWidget);
-      // Arriving in a fault sends the heater nothing.
+      // Going into a fault, and the count ending, send the heater nothing.
       expect(rig.commands, isEmpty);
+    });
+
+    testWidgets('found already in a fault: one slide writes the on button '
+        'once, and a heater that ignores it is explained, not asked again', (
+      tester,
+    ) async {
+      final rig = Rig(status: faultE08);
+      await rig.start(
+        tester,
+        saved: [savedReal],
+        now: () => tester.binding.clock.now(),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Error 08'), findsOneWidget);
+      // Nobody saw this fault begin, so nothing is counted and the slider
+      // is not locked. Arriving in a fault sends the heater nothing.
+      expect(slider(tester).locked, isFalse);
+      expect(semantics('Try heating again'), findsOneWidget);
+      expect(rig.commands, isEmpty);
+
+      await slide(tester, 'Try heating again', 1);
+      // The library's captured frame for the on button, byte for byte, on
+      // the radio once.
+      expect(rig.commands, [commandHex(buttonOnVector)]);
+
+      // This heater goes on reporting the fault, as the real one did when
+      // the button came too soon.
+      await tester.pump(const Duration(seconds: 6));
+      expect(
+        sentenceText(tester),
+        'The heater did not start. After a fault it will not start for '
+        'about two minutes.',
+      );
+      expect(find.text('Error 08'), findsOneWidget);
+      await tester.pump(const Duration(minutes: 5));
+      expect(find.text('CONNECTED'), findsOneWidget);
+      expect(rig.commands, [commandHex(buttonOnVector)]);
+    });
+
+    testWidgets('a fault seen to begin is still counted after the link '
+        'drops and comes back, and after a visit to Settings', (tester) async {
+      final rig = Rig();
+      await rig.start(
+        tester,
+        saved: [savedReal],
+        now: () => tester.binding.clock.now(),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Heating'), findsOneWidget);
+      // The frames of 2026-12-11: one shut-down frame, then the fault.
+      rig.heater.push(stopBeforeFaultE08);
+      await tester.pump(const Duration(seconds: 1));
+      rig.heater.push(faultE08AsItBegan);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(sentenceText(tester), endsWith('Try again in 2:15.'));
+      expect(slider(tester).locked, isTrue);
+      await tester.pump(const Duration(seconds: 20));
+      expect(sentenceText(tester), endsWith('Try again in 1:55.'));
+
+      rig.radio.links.single.drop();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Not connected'), findsOneWidget);
+      // Found again by itself, 50.5 s after the fault began and still in
+      // it: the same fault.
+      await tester.pump(const Duration(seconds: 30));
+      expect(find.text('CONNECTED'), findsOneWidget);
+      expect(find.text('Error 08'), findsOneWidget);
+      expect(
+        sentenceText(tester),
+        'Flame went out. Cooling down. Try again in 1:25.',
+      );
+      expect(slider(tester).locked, isTrue);
+
+      // The time is the app's, not the screen's.
+      await tap(tester, semantics('Settings'));
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      await tester.pump(const Duration(seconds: 10));
+      await tap(tester, semantics('Back to the heater'));
+      expect(sentenceText(tester), contains('Try again in 1:1'));
+      expect(slider(tester).locked, isTrue);
+
+      // Reconnecting and the count ending sent nothing.
+      await tester.pump(const Duration(seconds: 80));
+      expect(slider(tester).locked, isFalse);
+      expect(semantics('Try heating again'), findsOneWidget);
+      expect(rig.commands, isEmpty);
+      // One slide, one frame, across both connections.
+      await slide(tester, 'Try heating again', 1);
+      expect(rig.commands, [commandHex(buttonOnVector)]);
+      // The app saw this fault begin and the time is up, so it does not
+      // put the heater not starting down to the hold-off.
+      await tester.pump(const Duration(seconds: 6));
+      expect(
+        sentenceText(tester),
+        'The heater did not start. Check what its own controller shows '
+        'before trying again.',
+      );
+      await tester.pump(const Duration(seconds: 30));
+      expect(rig.commands, hasLength(1));
     });
 
     testWidgets('Settings: control is offered only when the heater can take '

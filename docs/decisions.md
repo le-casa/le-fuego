@@ -178,6 +178,19 @@ defaults.
   is off, after a fault, while it cools down (it is already stopping) or
   while it is not connected; out of reach, the heater's own controller is
   the way to stop it, and the screen says so.
+- **One slide is one command, and the slide itself has to cross the
+  line** (2026-12-11). After a slide the heater has not answered yet, so
+  the handle springs back, and for a quarter of a second it is still on
+  the far side of the line. A finger that came down on it there and
+  lifted, a bounce on the glass for one, used to count as a second slide
+  for a stop and for a fan start. Now a handle only acts when the touch
+  that lets it go also carried it across. This was found while checking
+  a snoop log of 2026-12-11 that has the on button written three times
+  within two seconds from the fault screen, 1.1 and 0.9 seconds apart.
+  Nothing in the app sends a start twice for one slide: no rebuild, no
+  status frame arriving, no retry in the session, and the handle
+  springing back does not fire. So those three writes were three slides,
+  as far as the code shows.
 - **Nothing is offered that the heater would turn down.** The arrows and
   the scale are inert unless the heater reports being in the mode their
   value belongs to, the value is known and the driver gives a range. So
@@ -270,7 +283,52 @@ defaults.
   - cooling down, connecting, not connected: locked, both handles at
     rest;
   - fault: both handles at rest, the flame handle in the fault colour
-    reading "Try again".
+    reading "Try again"; locked like cooling down while the heater would
+    ignore a start, see "After a fault" below.
+- **After a fault the heater ignores a start for a while, and the screen
+  counts that time down** (2026-12-11). The owner's Hcalory heater did
+  not take the on button 24, 30 and 70 seconds after a fault began and
+  took it after 135 and 151 seconds; nothing the heater reports says when
+  the wait is over. The library gives the time for a family as
+  `restartHoldOff`, 135 seconds for Hcalory, which is the earliest a
+  start is known to have been taken and may be up to a minute more than
+  the heater needs. What the app does with it:
+  - It notes when it sees a heater go into a fault: a reading that is not
+    a fault, then one that is, over a link that was up for both. The time
+    is kept with the saved heater, not with a screen.
+  - Until the time is up the slider is locked, as it is while the heater
+    cools down after a stop: both handles grey, the track reading "Heat"
+    and "Fan", no "Try again". The headline stays "Error NN" and the
+    sentence keeps the error's name in bold; the advice after it gives
+    way to `Cooling down. Try again in 1:45.`, which counts down each
+    second. A screen reader hears it in minutes, so the zone is not read
+    out again every second.
+  - At zero the slider unlocks and offers "Try again", and the advice
+    comes back. Nothing is sent when the count ends: a start goes out
+    only when the slider is slid.
+  - A carbon monoxide alarm keeps its advice, to get into fresh air, on
+    the screen through the wait; the slider is locked all the same.
+  - Through a loss of the link the time is kept: a heater that is still
+    in a fault when it is back, before the time is up, is in the same
+    fault, since a start takes minutes before it can end in another. Back
+    after the time is up, or in a fault that began while it was out of
+    sight, the start of the fault is not known.
+  - When the start of the fault is not known (the app found the heater
+    already in one) nothing is locked and "Try again" is offered as
+    before. If the heater is still in the fault six seconds after a start
+    was sent, the sentence gives way for six seconds to `The heater did
+    not start. After a fault it will not start for about two minutes.`
+    The start is not sent again. Six seconds because a heater that took
+    the button showed it within 1.2 to 2.5 seconds, and once only after
+    4.3. When the app did see the fault begin and the time was up, it
+    says `The heater did not start. Check what its own controller shows
+    before trying again.` instead, since the wait is then not the reason.
+  - A family with no known time, and the demo heater, behave as before:
+    "Try again" at once, and nothing said about a start the heater
+    ignores.
+  - A simulated heater has a time of 30 seconds, so the countdown and the
+    unlock can be seen with no heater: a long press on the headline puts
+    it in a fault.
 - **Numbers:** one dot grid, 8 px pitch with 7 px dots. Large digits are
   the 10 Pixel Bold patterns; small digits are three by five with strokes
   one dot wide.
@@ -320,7 +378,8 @@ defaults.
   sentence says why when the app knows: Bluetooth off or not allowed, the
   PIN refused or not answered, or the heater out of reach.
 - **Cooling down:** the slider is locked and the arrows are grey until
-  the heater has finished, as in the maker's app.
+  the heater has finished, as in the maker's app. The same while a heater
+  in a fault would ignore a start.
 - **Colours:** a wash behind the whole screen per state (amber heating,
   blue cooling and fan, red fault), in light and dark.
 
@@ -378,4 +437,17 @@ defaults.
   now the keypad opens and says any four digits will do.
 - A scale number still hides when the cabin marker is within a degree of
   it; the two would touch otherwise.
+- The wait after a fault (2026-12-11) is tested with fakes only and has
+  not met a heater. Its wording is a proposal: "Cooling down" is the
+  owner's word for it, though the captures show the wait following the
+  time and not the heater's temperature. The 135 seconds are the
+  library's, from five presses on one heater; the real wait may be as
+  short as 70 seconds, and then the slider stays locked longer than it
+  need be.
+- The time a fault began is kept only while the app runs. Started afresh
+  with the heater in a fault, the app does not know how long the fault
+  has lasted and offers "Try again" at once.
+- A fan start sent in a fault is not watched. Whether a heater ignores
+  it after a fault as it ignores a start is not known; the fan button has
+  never been sent to a heater.
 - First-run screen has the name only; no logo or brand artwork yet.

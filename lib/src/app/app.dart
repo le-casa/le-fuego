@@ -289,6 +289,7 @@ class _ScreensState extends State<_Screens> with WidgetsBindingObserver {
         return HeaterScreen(
           session: live.session,
           clock: live.clock,
+          faults: live.faults,
           unit: model.unit,
           name: heater.name,
           source: _source(heater),
